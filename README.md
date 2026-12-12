@@ -26,9 +26,16 @@ game's Direct3D driver (the software renderer is used), a joystick
 (untried), and a campaign played through to the end. See
 `docs/STATUS.md`.
 
+<p align="center">
+  <img src="docs/screenshots/quick-missions.png" alt="Quick Missions screen" width="49%">
+  <img src="docs/screenshots/mission.png" alt="First quick mission, 800x600" width="49%">
+</p>
+<p align="center"><em>The Quick Missions screen, and the first quick mission at 800x600, both in the runner.</em></p>
+
 **No game files are in this repository.** Everything is read from a legally
 owned install. Anything derived from the game (`extracted/`,
-`ghidra-project/`) is git-ignored.
+`ghidra-project/`) is git-ignored; the two screenshots above are the only
+exception.
 
 ## Building from source
 
