@@ -33,16 +33,13 @@ game's Direct3D driver (the software renderer is used), a joystick
 <p align="center"><em>The Quick Missions screen, and the first quick mission at 800x600, both in the runner.</em></p>
 
 **No game files are in this repository.** Everything is read from a legally
-owned install. Anything derived from the game (`extracted/`,
-`ghidra-project/`) is git-ignored; the two screenshots above are the only
-exception.
+owned install. Anything derived from the game is git-ignored; the two
+screenshots above are the only exception.
 
 ## Building from source
 
 ```sh
-tools/setup_tooling.sh     # JDK, Ghidra, GhidraMCP, patched Unicorn -> tools/vendor/
-tools/ghidra/import.sh     # Ghidra project from the installed Df2.exe -> ghidra-project/
-tools/ghidra.sh            # Ghidra GUI (with GhidraMCP for Claude Code)
+tools/setup_tooling.sh     # patched Unicorn (and other tools) -> tools/vendor/
 tools/run.sh               # build the runner (build/), open the launcher, start the game
 tools/build_release.sh     # the Linux release package (Ubuntu 22.04 container) -> dist/
 tools/bench.sh cpu|fps|prof|verify   # speed and correctness runs (scripted walk, offscreen)
