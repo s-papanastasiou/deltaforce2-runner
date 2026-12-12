@@ -45,6 +45,7 @@ next waypoint, F9/F11 views, V the screen resolution). The runner adds:
 Alt+Enter   full screen on / off
 Alt+C       CRT filter on / off
 Alt+S       integer / fit scaling
+Alt+F       frames-per-second counter on / off (top right)
 
 Options
 -------
@@ -57,7 +58,7 @@ Options
                        (needs Vulkan; best on 1440p or 4K screens)
 --vsync                wait for the display
 --fps N                frames/s, 62-240 (default 62, the game's own): more
-                       are drawn between its ticks (experimental)
+                       are drawn between its ticks
 --mouse-sens PCT       mouse look speed (default 60)
 --launcher             show the launcher (the default without options)
 --version              print the version

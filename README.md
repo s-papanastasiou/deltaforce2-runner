@@ -63,7 +63,7 @@ the runner's options: full screen or window, scaling, the CRT filter
 a command-line option (`df2-runner --help`). Saves and the game's settings
 go to `~/.local/share/df2-runner/drive-c/DF2`; the install is never
 changed. In the game: Alt+Enter full screen, Alt+C CRT filter, Alt+S
-scaling.
+scaling, Alt+F a frames-per-second counter.
 
 **Changes to the game** (made as it runs; the install itself is never
 modified):
@@ -74,8 +74,8 @@ modified):
   are long gone).
 - Frame rates above the game's 62.5: with `--fps 120` (launcher: Display,
   Frame rate) frames are drawn between the game's ticks with the camera
-  interpolated, one tick (16 ms) behind. Experimental; objects still move
-  at 62.5 steps a second.
+  interpolated, one tick (16 ms) behind. Objects still move at 62.5
+  steps a second.
 
 **Compared with Wine** (Wine 11.23 Staging, December 2026, so far): after the same
 steps the game writes the same save file byte for byte; the single pixels

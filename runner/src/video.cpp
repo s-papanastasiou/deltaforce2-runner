@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -31,6 +33,7 @@ std::vector<uint32_t> g_rgb;
 const uint32_t* g_shown = nullptr;
 CrtFilter g_crt;
 bool g_crt_on = false, g_integer = true;
+bool g_fps_counter = false;  // Alt+F
 
 // At every game resolution; the filter itself draws plainly where a game
 // line gets fewer than two screen rows (CrtFilter::preset_for).
@@ -98,6 +101,48 @@ void dump_frames() {
     d.at = -1;
 }
 
+// Alt+F: frames shown per second, in the window's top-right corner (over
+// the black border in full screen, else the right of the game's message
+// panel). Drawn in window pixels after the CRT filter, so sharp at any
+// scale; counted over half a second, extra frames of --fps included. Not in
+// screenshots (DF_SHOTS saves the game's frame).
+void draw_fps_counter() {
+    static uint64_t since = 0;
+    static int frames = 0;
+    static double fps = 0;
+    const uint64_t now = SDL_GetTicksNS();
+    if (!since) since = now;
+    ++frames;
+    if (now - since >= 500000000u) {
+        fps = frames * 1e9 / double(now - since);
+        frames = 0;
+        since = now;
+    }
+    if (!g_fps_counter) return;
+    int ow = 0, oh = 0;
+    SDL_GetCurrentRenderOutputSize(g_renderer, &ow, &oh);
+    int lw = 0, lh = 0;
+    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+    SDL_GetRenderLogicalPresentation(g_renderer, &lw, &lh, &mode);
+    SDL_SetRenderLogicalPresentation(g_renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+    char text[32];
+    std::snprintf(text, sizeof text, "%.1f FPS", fps);
+    // SDL's 8x8 debug font, scaled to the window: 2x at 1080 rows, 4x at 4K.
+    const float s = std::max(1.0f, std::round(oh / 540.0f)), pad = 3;
+    const float tw = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE * float(std::strlen(text)),
+                th = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+    const float x = ow / s - tw - 2 * pad - 2, y = 2;
+    SDL_SetRenderScale(g_renderer, s, s);
+    SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 170);
+    const SDL_FRect box{x, y, tw + 2 * pad, th + 2 * pad};
+    SDL_RenderFillRect(g_renderer, &box);
+    SDL_SetRenderDrawColor(g_renderer, 120, 230, 90, 255);
+    SDL_RenderDebugText(g_renderer, x + pad, y + pad, text);
+    SDL_SetRenderScale(g_renderer, 1, 1);
+    SDL_SetRenderLogicalPresentation(g_renderer, lw, lh, mode);
+}
+
 // `pixels`: g_w x g_h, 32-bit XRGB (the texture ignores the top byte).
 void present(const uint32_t* pixels) {
     PerfScope perf(PerfBucket::Present);
@@ -113,6 +158,7 @@ void present(const uint32_t* pixels) {
                           g_crt.begin(g_renderer, g_w, g_h, shown);
     SDL_RenderTexture(g_renderer, g_texture, nullptr, nullptr);
     if (filtered) g_crt.end(g_renderer);
+    draw_fps_counter();
     SDL_RenderPresent(g_renderer);
 }
 
@@ -258,6 +304,11 @@ void video_toggle_crt() {
     DF_LOG("crt: %s%s", g_crt_on ? "on" : "off",
            g_crt_on && !g_crt.available() ? " (unavailable: no GPU renderer with Vulkan)" : "");
     set_presentation();
+}
+
+void video_toggle_fps_counter() {
+    g_fps_counter = !g_fps_counter;
+    DF_LOG("fps counter: %s", g_fps_counter ? "on" : "off");
 }
 
 void video_toggle_scaling() {

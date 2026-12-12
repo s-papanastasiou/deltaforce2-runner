@@ -155,7 +155,7 @@ const char* settings_usage() {
            "  --crt                CRT filter: DOSBox Staging's VGA monitor shaders (Vulkan); Alt+C\n"
            "  --vsync              wait for the display (smoother on some screens, slower)\n"
            "  --fps N              frames/s, 62-240 (default 62, the game's own): more are drawn\n"
-           "                       between its ticks, the camera interpolated (experimental)\n"
+           "                       between its ticks, the camera interpolated\n"
            "  --mouse-sens PCT     mouse look speed, percent of the pointer's movement (default 60)\n"
            "  --no-intro           skip the intro video (it needs the ffmpeg program)\n"
            "  --unpack-installer SETUP.exe DIR\n"

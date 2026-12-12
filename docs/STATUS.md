@@ -46,7 +46,8 @@ Last updated 2026-12-12.
   picture within 5-8% of the unfiltered frame per channel at 800x600, 11%
   each at 1024x768: brightness, no tint).
 - **Frame rates above 62.5** (user request, 2026-12-12): DF1's experimental
-  `--fps N` (63-240; launcher Display tab, "120 (experimental)";
+  `--fps N` (63-240; launcher Display tab, "120", no longer marked
+  experimental after the user's try on a screen;
   `game/frames.cpp`). Df2.exe has DF1's main loop shape (FUN_00468ab0:
   tick [s+0x24] per 16 ms, one draw [s+0x28], Sleep(0) when idle) and
   camera (FUN_00413dd0 -> 0xbf2b48, x y z and three angles, from the
@@ -61,8 +62,8 @@ Last updated 2026-12-12.
   cameras (2852 of 2853, the other a view switch), third person works,
   the game's pace unchanged (same spot and picture at 75 s as at 62.5).
   Busy fight at 800x600 with the frame log on: mean 90, worst 58 (an
-  extra frame is skipped when there is no time). Not yet tried on a
-  screen.
+  extra frame is skipped when there is no time). Tried on a screen by
+  the user (2026-12-12): works as expected.
 - **Intro video** (2026-12-11): when the game starts `binkplay.exe
   DF2INTRO.BIK`, CreateProcessA plays the file itself (movie.cpp): two
   `ffmpeg` processes (picture as raw BGRA, sound as 44.1 kHz float),
@@ -86,6 +87,11 @@ Last updated 2026-12-12.
   modification times (DF2 47 files, DF1 30); a damaged byte in the data
   and a non-installer are refused; the launcher's install and Cancel tried
   headless. ~10 s for DF2 (innoextract with the system's liblzma: 5 s).
+- **Frames-per-second counter** (user request, 2026-12-12): Alt+F, off at
+  start (`video.cpp`, draw_fps_counter). Window pixels, top right, SDL's
+  8x8 debug font scaled to the window (2x at 1080 rows), drawn after the
+  CRT filter; frames shown per half second, --fps's extra frames
+  included; not in DF_SHOTS. Tried on a screen by the user: works.
 - Launcher: Delta Force 2 / 1999, saves in drive-c/DF2, "Intro video"
   (Play / Skip, says whether ffmpeg is there).
 - Not done: Ghidra annotations; docs/NOTES.md is thinner than DF1's.
