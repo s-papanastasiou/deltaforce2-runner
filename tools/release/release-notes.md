@@ -4,7 +4,7 @@ Runs NovaLogic's *Delta Force 2* (1999, Windows) on Linux from your own GOG copy
 
 **The game:** install Delta Force 2 from your GOG.com library with Heroic, Lutris or Wine (the runner finds it), or download GOG's Windows installer (`setup_delta_force_2_*.exe`) and let the launcher install it.
 
-Started this way, the runner opens a launcher: it shows where the game is and the runner's settings (full screen or window, scaling, CRT filter, vsync, frame rate, mouse look speed, intro video); Launch starts the game and remembers them. Started with command-line options, it skips the launcher. In the game: Alt+Enter full screen, Alt+C CRT filter, Alt+S scaling. The `README.txt` in the package lists keys and options; problems are logged to `~/.local/share/df2-runner/df2-runner.log`.
+Started this way, the runner opens a launcher: it shows where the game is and the runner's settings (full screen or window, scaling, CRT filter, vsync, frame rate, mouse look speed, intro video); Launch starts the game and remembers them. Started with command-line options, it skips the launcher. In the game: Alt+Enter full screen, Alt+C CRT filter, Alt+S scaling, Alt+F frames-per-second counter. The `README.txt` in the package lists keys and options; problems are logged to `~/.local/share/df2-runner/df2-runner.log`.
 
 **What you get**
 

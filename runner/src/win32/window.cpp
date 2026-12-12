@@ -133,13 +133,18 @@ void key_event(const SDL_KeyboardEvent& e) {
         video_toggle_fullscreen();
         return;
     }
-    // Alt+C (CRT filter) and Alt+S (scaling): the runner's; the key-up of
-    // either is not passed on either. Not Ctrl+F9/Ctrl+F11 as in the Fantasy
+    // Alt+C (CRT filter), Alt+S (scaling) and Alt+F (fps counter): the
+    // runner's; their key-ups are not passed on either. Not Ctrl+F9/Ctrl+F11 as in the Fantasy
     // General runner: here Ctrl fires, F9 is the forward observer view and
     // F11 the GPS contour map (manual p. 10-11); the game gives Alt no job.
     // By scancode, so any keyboard layout (e.g. Greek) works.
-    if ((e.scancode == SDL_SCANCODE_C || e.scancode == SDL_SCANCODE_S) && (e.mod & SDL_KMOD_ALT)) {
-        if (e.down && !e.repeat) e.scancode == SDL_SCANCODE_C ? video_toggle_crt() : video_toggle_scaling();
+    if ((e.scancode == SDL_SCANCODE_C || e.scancode == SDL_SCANCODE_S || e.scancode == SDL_SCANCODE_F) &&
+        (e.mod & SDL_KMOD_ALT)) {
+        if (e.down && !e.repeat) {
+            if (e.scancode == SDL_SCANCODE_C) video_toggle_crt();
+            else if (e.scancode == SDL_SCANCODE_S) video_toggle_scaling();
+            else video_toggle_fps_counter();
+        }
         return;
     }
     VkInfo vk = vk_from_scancode(e.scancode);

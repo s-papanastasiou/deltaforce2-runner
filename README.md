@@ -63,7 +63,7 @@ the runner's options: full screen or window, scaling, the CRT filter
 a command-line option (`df2-runner --help`). Saves and the game's settings
 go to `~/.local/share/df2-runner/drive-c/DF2`; the install is never
 changed. In the game: Alt+Enter full screen, Alt+C CRT filter, Alt+S
-scaling.
+scaling, Alt+F a frames-per-second counter.
 
 **Changes to the game** (made as it runs; the install itself is never
 modified):

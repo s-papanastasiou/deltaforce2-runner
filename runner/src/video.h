@@ -31,9 +31,11 @@ void video_present_xrgb_surface(const uint32_t* pixels, int w, int h);
 // Window pixel position -> game pixel position (clamped to the frame).
 void video_window_to_game(float wx, float wy, int& gx, int& gy);
 void video_toggle_fullscreen();
-// Alt+C: the CRT filter on/off; Alt+S: integer or fit scaling.
+// Alt+C: the CRT filter on/off; Alt+S: integer or fit scaling; Alt+F: the
+// frames-per-second counter.
 void video_toggle_crt();
 void video_toggle_scaling();
+void video_toggle_fps_counter();
 // Relative mouse mode: the pointer is hidden and held, motion is reported
 // as deltas (first-person view).
 void video_set_relative_mouse(bool on);

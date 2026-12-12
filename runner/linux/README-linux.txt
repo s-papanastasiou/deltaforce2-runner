@@ -45,6 +45,7 @@ next waypoint, F9/F11 views, V the screen resolution). The runner adds:
 Alt+Enter   full screen on / off
 Alt+C       CRT filter on / off
 Alt+S       integer / fit scaling
+Alt+F       frames-per-second counter on / off (top right)
 
 Options
 -------
