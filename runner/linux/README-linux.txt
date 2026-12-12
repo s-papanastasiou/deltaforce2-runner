@@ -6,7 +6,8 @@ game, without Wine. No game files are included.
 
 Requirements: a 64-bit Linux desktop from about 2022 on (Ubuntu 22.04,
 Debian 12, Fedora, SteamOS or similar), and Delta Force 2 from GOG.com.
-The CRT filter needs Vulkan graphics drivers.
+The CRT filter needs Vulkan graphics drivers and a 1080p, 1440p or 4K
+screen; it applies at 640x480 (the menus; also 512x384 on 1080p).
 
 Getting the game
 ----------------
@@ -54,7 +55,7 @@ Options
 --scale N              window size: N x 800x600 (default 2)
 --scaling integer|fit  exact pixels with borders (default) or fill the screen
 --crt                  CRT filter: DOSBox Staging's VGA monitor shaders
-                       (needs Vulkan; best on 1440p or 4K screens)
+                       (needs Vulkan; 1080p, 1440p or 4K screens, 640x480)
 --vsync                wait for the display
 --fps N                frames/s, 62-240 (default 62, the game's own): more
                        are drawn between its ticks (experimental)

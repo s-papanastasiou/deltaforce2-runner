@@ -45,6 +45,15 @@ Last updated 2026-12-12.
   drawn plainly); even scanlines; colour balance neutral (mean of the
   picture within 5-8% of the unfiltered frame per channel at 800x600, 11%
   each at 1024x768: brightness, no tint).
+  Then each look only at its own size (user, 2026-12-12): vga-1080p on a
+  1080-row screen at 2 rows per game line, vga-1440p on 1440 at 3,
+  vga-4k on 2160 at 4 (DOSBox Staging's crt-auto counts,
+  auto_shader_switcher.cpp); anything else plain. So 640x480 everywhere,
+  512x384 also on 1080p, 800x600 and up never. The screen is the
+  display's mode height in pixels, for a window too. The launcher greys
+  out "VGA monitor" on other screens and names the sizes it applies to;
+  a change of look is logged (`crt: ...`). Checked with DF_CRT_SHOTS:
+  menus filtered at 1080p/1440p/4K, the 800x600 mission plain at all.
 - **Frame rates above 62.5** (user request, 2026-12-12): DF1's experimental
   `--fps N` (63-240; launcher Display tab, "120 (experimental)";
   `game/frames.cpp`). Df2.exe has DF1's main loop shape (FUN_00468ab0:

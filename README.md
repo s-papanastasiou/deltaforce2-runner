@@ -16,7 +16,9 @@ for the first game, whose code this project starts from:
    (`DF_VERIFY`). The rest of the game stays emulated. Decompiling the game
    is not a goal.
 3. **The period look.** An optional CRT filter (DOSBox Staging's VGA
-   monitor shaders): scanlines, shadow mask and glow, at whole scales.
+   monitor shaders): scanlines, shadow mask and glow. Each of its looks
+   only at the size it was made for: on 1080p, 1440p and 4K screens, with
+   the game at 640x480 (its menus; also 512x384 on 1080p).
 
 Where it stands: quick missions and the first campaign mission play
 (menus, briefings, intro video, sound and music, scope, night vision,

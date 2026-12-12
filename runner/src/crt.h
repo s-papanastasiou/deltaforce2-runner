@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The CRT filter: DOSBox Staging's VGA monitor shaders (MIT, runner/shaders/)
-// applied to the game image as it is drawn. Like DOSBox Staging's crt-auto,
-// the look follows how many screen rows each line of the game's picture
-// gets (any resolution: menus 640x480, missions up to 1024x768):
-//   4 or more  crt-hyllian, preset vga-4k
-//   3          crt-hyllian, preset vga-1440p
-//   exactly 2  vga-1080p
-//   fewer      no filter (sharp pixels)
-// (From the Fantasy General runner, unchanged but for names.)
+// applied to the game image as it is drawn. Each look only at the size it
+// was made for (user, 2026-12-12): on the screen it is named after, with
+// the game's lines drawn as many screen rows high as DOSBox Staging's
+// crt-auto gives it (2, 3, 4 rows per line):
+//   screen 2160 rows high, 4 rows per game line  crt-hyllian, preset vga-4k
+//   screen 1440 rows high, 3 rows per game line  crt-hyllian, preset vga-1440p
+//   screen 1080 rows high, 2 rows per game line  vga-1080p
+// Any other screen or scale: no filter (sharp pixels). So 640x480 on all
+// three screens, 512x384 also on 1080p; 800x600 and up never (1024x768 at
+// 2x would need a 1536-row screen).
 // The caller scales the picture by whole numbers vertically while the filter
 // is on, as the shaders expect. Needs SDL's GPU renderer with SPIR-V shaders
 // (Vulkan); otherwise the filter is unavailable.
@@ -26,13 +28,17 @@ public:
     void shutdown();
     bool available() const { return state_hyllian_ != nullptr; }
 
-    // The look for a src_w x src_h image drawn `rows` screen rows high
-    // ("vga-1440p", ...), or nullptr if the filter does not apply.
-    static const char* preset_for(int src_w, int src_h, int rows);
+    // The look for an image `src_h` lines high drawn `rows` screen rows high
+    // on a screen `screen_h` rows high ("vga-1440p", ...), or nullptr if the
+    // filter does not apply.
+    static const char* preset_for(int src_h, int rows, int screen_h);
+    // Whether a screen `screen_h` rows high has a look of its own.
+    static bool screen_has_look(int screen_h);
 
     // Around drawing the game image (src_w x src_h) into `dst` (target
-    // pixels): begin() returns false if the image is to be drawn plainly.
-    bool begin(SDL_Renderer* ren, int src_w, int src_h, const SDL_FRect& dst);
+    // pixels) on a screen `screen_h` rows high: begin() returns false if the
+    // image is to be drawn plainly.
+    bool begin(SDL_Renderer* ren, int src_w, int src_h, const SDL_FRect& dst, int screen_h);
     void end(SDL_Renderer* ren);
 
     // For checks without a person: draws `tex` filtered as on an out_w x

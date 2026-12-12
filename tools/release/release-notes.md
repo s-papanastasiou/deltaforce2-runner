@@ -11,7 +11,7 @@ Started this way, the runner opens a launcher: it shows where the game is and th
 - The game at its full 62.5 frames a second at 800x600, also in firefights.
 - 800x600 and 1024x768 in a window or full screen, at any size.
 - The intro video, when the `ffmpeg` program is installed.
-- An optional CRT filter: DOSBox Staging's VGA monitor shaders, for the look of a late-1990s PC monitor. It needs Vulkan graphics drivers.
+- An optional CRT filter: DOSBox Staging's VGA monitor shaders, for the look of a late-1990s PC monitor, on 1080p, 1440p and 4K screens at 640x480 (the menus). It needs Vulkan graphics drivers.
 - 1024x768 can be chosen in the game's Settings menu and with V in a mission; the main menu's dead online buttons (NovaWorld, Multiplayer Options, Update Product) are hidden.
 - Experimental: frame rates above 62.5 (`--fps`), the camera interpolated between the game's ticks.
 

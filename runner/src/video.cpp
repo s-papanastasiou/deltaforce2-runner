@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -32,9 +33,18 @@ const uint32_t* g_shown = nullptr;
 CrtFilter g_crt;
 bool g_crt_on = false, g_integer = true;
 
-// At every game resolution; the filter itself draws plainly where a game
-// line gets fewer than two screen rows (CrtFilter::preset_for).
+// Chosen and possible; the filter itself draws plainly unless the screen
+// and the game's lines per screen row are one of its looks' own
+// (CrtFilter::preset_for).
 bool crt_active() { return g_crt_on && g_crt.available(); }
+
+// The height of the screen the window is on, in pixels (the display's mode,
+// also for a window: the looks are made for the screen's pixels).
+int screen_rows() {
+    const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_window));
+    if (!m) return 0;
+    return int(std::lround(m->h * (m->pixel_density > 0 ? m->pixel_density : 1)));
+}
 
 // Integer scaling (exact pixels) when chosen, and always while the CRT
 // filter is on: its shaders expect whole screen rows per game line.
@@ -110,7 +120,17 @@ void present(const uint32_t* pixels) {
     SDL_RenderClear(g_renderer);
     SDL_FRect shown;  // where the image lands, in output pixels
     const bool filtered = crt_active() && SDL_GetRenderLogicalPresentationRect(g_renderer, &shown) &&
-                          g_crt.begin(g_renderer, g_w, g_h, shown);
+                          g_crt.begin(g_renderer, g_w, g_h, shown, screen_rows());
+    if (crt_active()) {  // logged when the look changes
+        static std::string last = "?";
+        const int rows = int(std::lround(shown.h)), screen = screen_rows();
+        const char* p = filtered ? CrtFilter::preset_for(g_h, rows, screen) : nullptr;
+        if (last != (p ? p : "")) {
+            last = p ? p : "";
+            DF_LOG("crt: %dx%d drawn %d rows high on a screen %d rows high: %s", g_w, g_h, rows, screen,
+                   p ? p : "not one of the looks' own sizes, drawn plainly");
+        }
+    }
     SDL_RenderTexture(g_renderer, g_texture, nullptr, nullptr);
     if (filtered) g_crt.end(g_renderer);
     SDL_RenderPresent(g_renderer);

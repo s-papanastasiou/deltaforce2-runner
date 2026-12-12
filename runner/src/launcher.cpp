@@ -20,6 +20,7 @@
 #include <thread>
 #include <vector>
 
+#include "crt.h"
 #include "game_locate.h"
 #include "inno.h"
 #include "launcher_text.h"
@@ -116,6 +117,7 @@ private:
     SDL_Window* win_ = nullptr;
     SDL_Renderer* ren_ = nullptr;
     float scale_ = 1;  // screen pixels per layout unit
+    int screen_w_ = 0, screen_h_ = 0;  // the display's pixels
     int tab_ = 0;
     LauncherResult result_ = LauncherResult::Quit;
     bool done_ = false;
@@ -186,6 +188,8 @@ void Launcher::fit_to_display() {
     SDL_GetWindowSizeInPixels(win_, &pw, &ph);
     scale_ = std::max(0.25f, std::min(pw / kW, ph / kH));
     SDL_SetRenderScale(ren_, scale_, scale_);
+    screen_w_ = mode_w;
+    screen_h_ = mode_h;
     DF_LOG("launcher: screen %dx%d, desktop scale %.2f -> launcher %.2fx (%dx%d pixels)", mode_w, mode_h, desktop,
            scale_, pw, ph);
 }
@@ -541,11 +545,29 @@ void Launcher::tab_display(float y) {
 
     y = label_row(y + 18, "CRT filter");
     c = -1;
-    segmented(kPad, y, {"Off", "VGA monitor"}, s_.crt ? 1 : 0, 55, c);
+    // Each look only on the screen it was made for (crt.h): greyed out on
+    // others; the hint names the game resolutions it applies to here.
+    const bool has_look = CrtFilter::screen_has_look(screen_h_);
+    segmented(kPad, y, {"Off", "VGA monitor"}, s_.crt ? 1 : 0, 55, c, has_look ? -1 : 1);
     if (c >= 0) s_.crt = c == 1;
     if (s_.crt) s_.integer_scale = true;  // Fit is not possible with the filter
-    y = hint(y + 46,
-             "DOSBox Staging's VGA shaders, Vulkan. Needs 2 screen rows per game line (800×600: 1440p+, best 4K). Alt+C. --crt");
+    std::string where;
+    if (has_look) {
+        static const int kModes[][2] = {{320, 240}, {400, 300}, {512, 384}, {640, 480}, {800, 600}, {1024, 768}};
+        const char* look = nullptr;
+        for (auto& m : kModes) {
+            const int k = std::min(screen_w_ / m[0], screen_h_ / m[1]);
+            if (const char* p = CrtFilter::preset_for(m[1], k * m[1], screen_h_)) {
+                look = p;
+                where += (where.empty() ? "" : ", ") + std::to_string(m[0]) + "×" + std::to_string(m[1]);
+            }
+        }
+        where = "Here: " + std::string(look ? look : "") + " at " + where + " (menus 640×480); other sizes plain.";
+    } else {
+        where = "Made for 1080p, 1440p and 4K screens; this one is " + std::to_string(screen_w_) + "×" +
+                std::to_string(screen_h_) + ".";
+    }
+    y = hint(y + 46, "DOSBox Staging's VGA shaders, Vulkan. " + where + " Alt+C. --crt");
 
     // Vsync and frame rate side by side.
     y += 18;

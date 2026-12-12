@@ -95,21 +95,30 @@ void CrtFilter::shutdown() {
     device_ = nullptr;
 }
 
-const char* CrtFilter::preset_for(int src_w, int src_h, int rows) {
-    // Any game resolution (menus 640x480, missions 320x240..1024x768): the
-    // look follows the screen rows per game line.
-    (void)src_w;
-    if (src_h <= 0) return nullptr;
-    int k = rows / src_h;
-    if (k >= 4) return "vga-4k";
-    if (k == 3) return "vga-1440p";
-    if (k == 2 && rows == 2 * src_h) return "vga-1080p";  // exact 2x only
+namespace {
+// Each look, the screen it was made for and its rows per game line.
+struct Look {
+    const char* preset;
+    int screen_h, rows_per_line;
+};
+constexpr Look kLooks[] = {{"vga-1080p", 1080, 2}, {"vga-1440p", 1440, 3}, {"vga-4k", 2160, 4}};
+}  // namespace
+
+bool CrtFilter::screen_has_look(int screen_h) {
+    for (const Look& l : kLooks)
+        if (l.screen_h == screen_h) return true;
+    return false;
+}
+
+const char* CrtFilter::preset_for(int src_h, int rows, int screen_h) {
+    for (const Look& l : kLooks)
+        if (l.screen_h == screen_h && rows == l.rows_per_line * src_h) return l.preset;
     return nullptr;
 }
 
-bool CrtFilter::begin(SDL_Renderer* ren, int src_w, int src_h, const SDL_FRect& dst) {
+bool CrtFilter::begin(SDL_Renderer* ren, int src_w, int src_h, const SDL_FRect& dst, int screen_h) {
     if (!available()) return false;
-    const char* preset = preset_for(src_w, src_h, int(std::lround(dst.h)));
+    const char* preset = preset_for(src_h, int(std::lround(dst.h)), screen_h);
     if (!preset) return false;
     float in[2] = {float(src_w), float(src_h)}, at[2] = {std::round(dst.x), std::round(dst.y)};
     if (std::strcmp(preset, "vga-1080p") == 0) {
@@ -142,7 +151,7 @@ bool CrtFilter::render_to_png(SDL_Renderer* ren, SDL_Texture* tex, int src_w, in
     int k = std::max(1, out_h / src_h);
     float h = fill ? float(out_h) : float(k * src_h), w = h * 4 / 3;
     SDL_FRect dst{std::floor((out_w - w) / 2), std::floor((out_h - h) / 2), w, h};
-    bool filtered = begin(ren, src_w, src_h, dst);
+    bool filtered = begin(ren, src_w, src_h, dst, out_h);
     SDL_RenderTexture(ren, tex, nullptr, &dst);
     if (filtered) end(ren);
     bool ok = false;
@@ -161,7 +170,7 @@ bool CrtFilter::render_to_png(SDL_Renderer* ren, SDL_Texture* tex, int src_w, in
     SDL_SetRenderLogicalPresentation(ren, lw, lh, mode);
     SDL_DestroyTexture(target);
     DF_LOG("crt: %s %dx%d (%s) -> %s", ok ? "wrote" : "could not write", out_w, out_h,
-           filtered ? preset_for(src_w, src_h, int(h)) : "unfiltered", png.c_str());
+           filtered ? preset_for(src_h, int(h), out_h) : "unfiltered", png.c_str());
     return ok;
 }
 
