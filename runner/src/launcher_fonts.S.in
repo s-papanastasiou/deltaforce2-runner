@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The launcher's fonts (third_party/fonts), embedded as read-only data.
+   CMake fills in the paths (configure_file). */
+        .section .rodata
+#define FONT(name, file) \
+        .global name; name: .incbin file; \
+        .global name##_end; name##_end: .byte 0
+
+FONT(df_font_inter_regular, "@DF_FONTS@/Inter-Regular.ttf")
+FONT(df_font_inter_semibold, "@DF_FONTS@/Inter-SemiBold.ttf")
+
+        .section .note.GNU-stack,"",@progbits

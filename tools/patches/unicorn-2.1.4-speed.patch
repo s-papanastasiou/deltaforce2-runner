@@ -1,0 +1,337 @@
+diff -ruN a/include/uc_priv.h b/include/uc_priv.h
+--- a/include/uc_priv.h	2025-09-09 18:38:25.000000000 +0200
++++ b/include/uc_priv.h	2026-12-08 22:51:21.702334333 +0100
+@@ -66,6 +66,8 @@
+                              void *value, size_t *size);
+ typedef uc_err (*reg_write_t)(void *env, int mode, unsigned int regid,
+                               const void *value, size_t *size, int *setpc);
++typedef void (*regs32_read_t)(void *env, uint32_t v[10]);
++typedef void (*regs32_write_t)(void *env, const uint32_t v[10]);
+ 
+ typedef struct {
+     reg_read_t read;
+@@ -278,6 +280,8 @@
+     query_t query;
+     reg_read_t reg_read;
+     reg_write_t reg_write;
++    regs32_read_t regs32_read;   // x86 only (Delta Force runner patch)
++    regs32_write_t regs32_write;
+     reg_reset_t reg_reset;
+ 
+     uc_write_mem_t write_mem;
+diff -ruN a/include/unicorn/unicorn.h b/include/unicorn/unicorn.h
+--- a/include/unicorn/unicorn.h	2025-09-09 18:38:25.000000000 +0200
++++ b/include/unicorn/unicorn.h	2026-12-08 22:51:21.702195244 +0100
+@@ -867,6 +867,27 @@
+                           int count);
+ 
+ /*
++ Like uc_reg_write_batch, but only for use inside an interrupt hook
++ (UC_HOOK_INTR): a new PC does not break the translation loop, because the
++ CPU looks the next block up from its registers when the hook returns.
++ (Delta Force runner patch.)
++*/
++UNICORN_EXPORT
++uc_err uc_reg_write_batch_intr(uc_engine *uc, int const *regs,
++                               void *const *vals, int count);
++
++/*
++ x86 (32-bit) only: the ten general registers in one call, without the
++ per-register lookup: v[] = EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP, EIP,
++ EFLAGS. The write is for interrupt hooks only, like
++ uc_reg_write_batch_intr. (Delta Force runner patch.)
++*/
++UNICORN_EXPORT
++uc_err uc_x86_regs32_read(uc_engine *uc, uint32_t v[10]);
++UNICORN_EXPORT
++uc_err uc_x86_regs32_write_intr(uc_engine *uc, const uint32_t v[10]);
++
++/*
+  Read multiple register values.
+ 
+  @uc: handle returned by uc_open()
+diff -ruN a/qemu/accel/tcg/cputlb.c b/qemu/accel/tcg/cputlb.c
+--- a/qemu/accel/tcg/cputlb.c	2025-09-09 18:38:25.000000000 +0200
++++ b/qemu/accel/tcg/cputlb.c	2026-12-08 22:50:57.232491504 +0100
+@@ -1195,11 +1195,12 @@
+ #endif
+     ram_addr_t ram_addr = mem_vaddr + iotlbentry->addr;
+     MemoryRegion *mr = cpu->uc->memory_mapping(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK));
++    bool has_code = false;
+ 
+     if (mr && (mr->perms & UC_PROT_EXEC) != 0) {
+         struct page_collection *pages
+             = page_collection_lock(cpu->uc, ram_addr, ram_addr + size);
+-        tb_invalidate_phys_page_fast(cpu->uc, pages, ram_addr, size, retaddr);
++        has_code = tb_invalidate_phys_page_fast(cpu->uc, pages, ram_addr, size, retaddr);
+         page_collection_unlock(pages);
+     }
+ 
+@@ -1209,7 +1210,12 @@
+     // - or doing snapshot
+     // , then never clean the tlb
+     if (!(!mr || (tlbe->addr_write != -1 && mr->priority < cpu->uc->snapshot_level)) &&
+-            !(tlbe->addr_code != -1) &&
++            /*
++             * Pages without translated code can take the fast path for
++             * writes; tb_gen_code puts the check back when code is
++             * translated from the page (tlb_reset_dirty_by_vaddr).
++             */
++            !has_code &&
+             !uc_mem_hook_installed(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK))) {
+         tlb_set_dirty(cpu, mem_vaddr);
+     }
+diff -ruN a/qemu/accel/tcg/translate-all.c b/qemu/accel/tcg/translate-all.c
+--- a/qemu/accel/tcg/translate-all.c	2025-09-09 18:38:25.000000000 +0200
++++ b/qemu/accel/tcg/translate-all.c	2026-12-08 22:50:57.232648963 +0100
+@@ -2016,7 +2016,7 @@
+  *
+  * Call with all @pages in the range [@start, @start + len[ locked.
+  */
+-void tb_invalidate_phys_page_fast(struct uc_struct *uc, struct page_collection *pages,
++bool tb_invalidate_phys_page_fast(struct uc_struct *uc, struct page_collection *pages,
+                                   tb_page_addr_t start, int len,
+                                   uintptr_t retaddr)
+ {
+@@ -2026,7 +2026,7 @@
+ 
+     p = page_find(uc, start >> TARGET_PAGE_BITS);
+     if (!p) {
+-        return;
++        return false;
+     }
+ 
+     assert_page_locked(p);
+@@ -2048,6 +2048,8 @@
+         tb_invalidate_phys_page_range__locked(uc, pages, p, start, start + len,
+                                               retaddr);
+     }
++    /* Whether translated code is left on the page. */
++    return p->first_tb != (uintptr_t)NULL;
+ }
+ 
+ /* user-mode: call with mmap_lock held */
+diff -ruN a/qemu/accel/tcg/translate-all.h b/qemu/accel/tcg/translate-all.h
+--- a/qemu/accel/tcg/translate-all.h	2025-09-09 18:38:25.000000000 +0200
++++ b/qemu/accel/tcg/translate-all.h	2026-12-08 22:50:57.232719632 +0100
+@@ -26,7 +26,7 @@
+ struct page_collection *page_collection_lock(struct uc_struct *uc, tb_page_addr_t start,
+                                              tb_page_addr_t end);
+ void page_collection_unlock(struct page_collection *set);
+-void tb_invalidate_phys_page_fast(struct uc_struct *uc, struct page_collection *pages,
++bool tb_invalidate_phys_page_fast(struct uc_struct *uc, struct page_collection *pages,
+                                   tb_page_addr_t start, int len,
+                                   uintptr_t retaddr);
+ void tb_invalidate_phys_page_range(struct uc_struct *uc, tb_page_addr_t start, tb_page_addr_t end);
+diff -ruN a/qemu/target/i386/translate.c b/qemu/target/i386/translate.c
+--- a/qemu/target/i386/translate.c	2025-09-09 18:38:25.000000000 +0200
++++ b/qemu/target/i386/translate.c	2026-12-08 22:50:57.233008399 +0100
+@@ -3308,6 +3308,19 @@
+     [0xdf] = AESNI_OP(aeskeygenassist),
+ };
+ 
++/*
++ * What helper_enter_mmx does (fpstt = 0, all fptags valid), as inline
++ * stores: a helper call before every MMX instruction is costly.
++ */
++static void gen_enter_mmx(TCGContext *tcg_ctx)
++{
++    TCGv_i32 zero = tcg_const_i32(tcg_ctx, 0);
++    tcg_gen_st_i32(tcg_ctx, zero, tcg_ctx->cpu_env, offsetof(CPUX86State, fpstt));
++    tcg_gen_st_i32(tcg_ctx, zero, tcg_ctx->cpu_env, offsetof(CPUX86State, fptags));
++    tcg_gen_st_i32(tcg_ctx, zero, tcg_ctx->cpu_env, offsetof(CPUX86State, fptags) + 4);
++    tcg_temp_free_i32(tcg_ctx, zero);
++}
++
+ static void gen_sse(CPUX86State *env, DisasContext *s, int b,
+                     target_ulong pc_start, int rex_r)
+ {
+@@ -3376,7 +3389,7 @@
+     /* prepare MMX state (XXX: optimize by storing fptt and fptags in
+        the static cpu state) */
+     if (!is_xmm) {
+-        gen_helper_enter_mmx(tcg_ctx, tcg_ctx->cpu_env);
++        gen_enter_mmx(tcg_ctx);
+     }
+ 
+     modrm = x86_ldub_code(env, s);
+@@ -3780,7 +3793,7 @@
+             break;
+         case 0x02a: /* cvtpi2ps */
+         case 0x12a: /* cvtpi2pd */
+-            gen_helper_enter_mmx(tcg_ctx, tcg_ctx->cpu_env);
++            gen_enter_mmx(tcg_ctx);
+             if (mod != 3) {
+                 gen_lea_modrm(env, s, modrm);
+                 op2_offset = offsetof(CPUX86State,mmx_t0);
+@@ -3825,7 +3838,7 @@
+         case 0x12c: /* cvttpd2pi */
+         case 0x02d: /* cvtps2pi */
+         case 0x12d: /* cvtpd2pi */
+-            gen_helper_enter_mmx(tcg_ctx, tcg_ctx->cpu_env);
++            gen_enter_mmx(tcg_ctx);
+             if (mod != 3) {
+                 gen_lea_modrm(env, s, modrm);
+                 op2_offset = offsetof(CPUX86State,xmm_t0);
+@@ -3937,14 +3950,14 @@
+             }
+             break;
+         case 0x2d6: /* movq2dq */
+-            gen_helper_enter_mmx(tcg_ctx, tcg_ctx->cpu_env);
++            gen_enter_mmx(tcg_ctx);
+             rm = (modrm & 7);
+             gen_op_movq(s, offsetof(CPUX86State, xmm_regs[reg].ZMM_Q(0)),
+                         offsetof(CPUX86State,fpregs[rm].mmx));
+             gen_op_movq_env_0(s, offsetof(CPUX86State, xmm_regs[reg].ZMM_Q(1)));
+             break;
+         case 0x3d6: /* movdq2q */
+-            gen_helper_enter_mmx(tcg_ctx, tcg_ctx->cpu_env);
++            gen_enter_mmx(tcg_ctx);
+             rm = (modrm & 7) | REX_B(s);
+             gen_op_movq(s, offsetof(CPUX86State, fpregs[reg & 7].mmx),
+                         offsetof(CPUX86State,xmm_regs[rm].ZMM_Q(0)));
+diff -ruN a/qemu/target/i386/unicorn.c b/qemu/target/i386/unicorn.c
+--- a/qemu/target/i386/unicorn.c	2025-09-09 18:38:25.000000000 +0200
++++ b/qemu/target/i386/unicorn.c	2026-12-08 22:51:53.005938903 +0100
+@@ -2069,11 +2069,45 @@
+     return 0;
+ }
+ 
++/* EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP, EIP, EFLAGS, as reg_read and
++   reg_write do them one by one (Delta Force runner patch). */
++static void x86_regs32_read(void *_env, uint32_t v[10])
++{
++    CPUX86State *env = _env;
++    v[0] = env->regs[R_EAX];
++    v[1] = env->regs[R_EBX];
++    v[2] = env->regs[R_ECX];
++    v[3] = env->regs[R_EDX];
++    v[4] = env->regs[R_ESI];
++    v[5] = env->regs[R_EDI];
++    v[6] = env->regs[R_EBP];
++    v[7] = env->regs[R_ESP];
++    v[8] = env->eip;
++    v[9] = cpu_compute_eflags(env);
++}
++
++static void x86_regs32_write(void *_env, const uint32_t v[10])
++{
++    CPUX86State *env = _env;
++    env->regs[R_EAX] = v[0];
++    env->regs[R_EBX] = v[1];
++    env->regs[R_ECX] = v[2];
++    env->regs[R_EDX] = v[3];
++    env->regs[R_ESI] = v[4];
++    env->regs[R_EDI] = v[5];
++    env->regs[R_EBP] = v[6];
++    env->regs[R_ESP] = v[7];
++    env->eip = v[8];
++    cpu_load_eflags(env, v[9], -1);
++}
++
+ DEFAULT_VISIBILITY
+ void uc_init(struct uc_struct *uc)
+ {
+     uc->reg_read = reg_read;
+     uc->reg_write = reg_write;
++    uc->regs32_read = x86_regs32_read;
++    uc->regs32_write = x86_regs32_write;
+     uc->reg_reset = reg_reset;
+     uc->release = x86_release;
+     uc->set_pc = x86_set_pc;
+diff -ruN a/qemu/tcg/tcg-op.c b/qemu/tcg/tcg-op.c
+--- a/qemu/tcg/tcg-op.c	2025-09-09 18:38:25.000000000 +0200
++++ b/qemu/tcg/tcg-op.c	2026-12-08 22:50:57.233326206 +0100
+@@ -2859,6 +2859,25 @@
+         return;
+     }
+ 
++    /*
++     * Without memory hooks nothing can ask to stop in the middle of a
++     * block, except an invalid access, which then stops at the start of
++     * the next block instead of right after the access. Saves a helper
++     * call after every load and store.
++     */
++    {
++        bool mem_hooks = false;
++        int i;
++        for (i = UC_HOOK_MEM_READ_UNMAPPED_IDX; i <= UC_HOOK_MEM_READ_AFTER_IDX; i++) {
++            if (tcg_ctx->uc->hook[i].head != NULL) {
++                mem_hooks = true;
++            }
++        }
++        if (!mem_hooks) {
++            return;
++        }
++    }
++
+     TCGv_ptr puc = tcg_const_ptr(tcg_ctx, tcg_ctx->uc);
+     TCGv_i32 tmp = tcg_const_i32(tcg_ctx, 0);
+     // Unicorn:
+diff -ruN a/uc.c b/uc.c
+--- a/uc.c	2025-09-09 18:38:25.000000000 +0200
++++ b/uc.c	2026-12-08 22:51:21.702528331 +0100
+@@ -598,6 +598,63 @@
+     return UC_ERR_OK;
+ }
+ 
++/*
++ * Like uc_reg_write_batch, for interrupt hooks only: a new PC does not
++ * break the translation loop. After an interrupt hook the CPU looks the
++ * next block up from its registers anyway; breaking the loop there only
++ * makes it exit and restart (on every native call of the Delta Force
++ * runner).
++ */
++UNICORN_EXPORT
++uc_err uc_reg_write_batch_intr(uc_engine *uc, int const *regs,
++                               void *const *vals, int count)
++{
++    UC_INIT(uc);
++    reg_write_t reg_write = uc->reg_write;
++    void *env = uc->cpu->env_ptr;
++    int mode = uc->mode;
++    int setpc = 0;
++    int i;
++
++    for (i = 0; i < count; i++) {
++        size_t size = (size_t)-1;
++        uc_err err = reg_write(env, mode, regs[i], vals[i], &size, &setpc);
++        if (err) {
++            restore_jit_state(uc);
++            return err;
++        }
++    }
++    restore_jit_state(uc);
++    return UC_ERR_OK;
++}
++
++/* The x86 general registers in one call (Delta Force runner patch). */
++UNICORN_EXPORT
++uc_err uc_x86_regs32_read(uc_engine *uc, uint32_t v[10])
++{
++    UC_INIT(uc);
++    if (!uc->regs32_read) {
++        restore_jit_state(uc);
++        return UC_ERR_ARCH;
++    }
++    uc->regs32_read(uc->cpu->env_ptr, v);
++    restore_jit_state(uc);
++    return UC_ERR_OK;
++}
++
++UNICORN_EXPORT
++uc_err uc_x86_regs32_write_intr(uc_engine *uc, const uint32_t v[10])
++{
++    UC_INIT(uc);
++    if (!uc->regs32_write) {
++        restore_jit_state(uc);
++        return UC_ERR_ARCH;
++    }
++    uc->regs32_write(uc->cpu->env_ptr, v);
++    restore_jit_state(uc);
++    return UC_ERR_OK;
++}
++
+ UNICORN_EXPORT
+ uc_err uc_reg_write_batch(uc_engine *uc, int const *regs, void *const *vals,
+                           int count)

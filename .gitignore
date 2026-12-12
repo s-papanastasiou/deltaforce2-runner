@@ -1,0 +1,25 @@
+# Build output
+/build/
+/build-*/
+/dist/
+
+# Anything derived from the original game files: never commit these.
+/extracted/
+/ghidra-project/
+/installers/
+*.gpr
+*.rep/
+
+# Editor / OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
+__pycache__/
+
+# Repo-local toolchain (tools/setup_tooling.sh)
+/tools/vendor/
+/tools/vendor
+
+# The game manual (NovaLogic's, kept locally, not committed)
+/docs/*.pdf

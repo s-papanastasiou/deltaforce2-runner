@@ -1,0 +1,86 @@
+# Delta Force 2 port
+
+Goal: run NovaLogic's *Delta Force 2* (1999, Windows) on modern Linux
+systems from the original GOG game files, with good performance, and with
+the look of a PC from its time when wanted. The same approach as the
+[Delta Force runner](https://github.com/s-papanastasiou/deltaforce-runner)
+for the first game, whose code this project starts from:
+
+1. **The runner.** The game's own `Df2.exe` runs in the Unicorn CPU
+   emulator, with the Windows functions it uses (plus DirectDraw and
+   DirectSound) supplied by SDL3 (`runner/src/win32/`).
+2. **Native code where speed needs it.** Hot functions (the voxel terrain
+   ray casters, texture rows, polygon spans, frame copy, sound mixer) are
+   rewritten in C++ (`runner/src/game/`, docs/NATIVE.md) and checked
+   against the original by running both from the same saved machine state
+   (`DF_VERIFY`). The rest of the game stays emulated. Decompiling the game
+   is not a goal.
+3. **The period look.** An optional CRT filter (DOSBox Staging's VGA
+   monitor shaders): scanlines, shadow mask and glow, at whole scales.
+
+Where it stands: quick missions and the first campaign mission play
+(menus, briefings, intro video, sound and music, scope, night vision,
+binoculars, third-person views, saving), and the game holds its full 62.5
+frames a second at 800x600, also in firefights. Not yet: multiplayer, the
+game's Direct3D driver (the software renderer is used), a joystick
+(untried), and a campaign played through to the end. See
+`docs/STATUS.md`.
+
+**No game files are in this repository.** Everything is read from a legally
+owned install. Anything derived from the game (`extracted/`,
+`ghidra-project/`) is git-ignored.
+
+## Building from source
+
+```sh
+tools/setup_tooling.sh     # JDK, Ghidra, GhidraMCP, patched Unicorn -> tools/vendor/
+tools/ghidra/import.sh     # Ghidra project from the installed Df2.exe -> ghidra-project/
+tools/ghidra.sh            # Ghidra GUI (with GhidraMCP for Claude Code)
+tools/run.sh               # build the runner (build/), open the launcher, start the game
+tools/build_release.sh     # the Linux release package (Ubuntu 22.04 container) -> dist/
+tools/bench.sh cpu|fps|prof|verify   # speed and correctness runs (scripted walk, offscreen)
+```
+
+Building needs (Fedora): `gcc-c++ cmake ninja-build SDL3-devel unicorn-devel glslang`
+(Debian/Ubuntu: `glslang-tools`). `tools/setup_tooling.sh` also builds a
+patched Unicorn (faster in a mission), which the runner uses when present.
+The launcher installs the game from GOG's Windows installer
+(`setup_delta_force_2_*.exe`) itself (`src/inno.cpp`; LZMA from
+`runner/third_party/lzma/`, public domain): no innoextract.
+The intro video is played with the `ffmpeg` program (`ffmpeg-free` on
+Fedora) when it is installed; without it the game starts at its menus.
+
+**The launcher** (started without options, or with `--launcher`) finds the
+game (Heroic, GOG, Lutris and Wine folders, or a folder you choose), can
+install it from GOG's installer (`setup_delta_force_2_*.exe`, found in
+`~/Downloads` or chosen) into `~/.local/share/df2-runner/game`, and sets
+the runner's options: full screen or window, scaling, the CRT filter
+(Vulkan), vsync, frame rate, mouse look speed, intro video. Each setting is
+a command-line option (`df2-runner --help`). Saves and the game's settings
+go to `~/.local/share/df2-runner/drive-c/DF2`; the install is never
+changed. In the game: Alt+Enter full screen, Alt+C CRT filter, Alt+S
+scaling.
+
+**Changes to the game** (made as it runs; the install itself is never
+modified):
+
+- 1024x768 can be chosen in the Settings menu and with V in a mission.
+- The main menu's "Play on NovaWorld", "Multiplayer Options" and "Update
+  Product" buttons are hidden (no multiplayer yet; their online services
+  are long gone).
+- Frame rates above the game's 62.5: with `--fps 120` (launcher: Display,
+  Frame rate) frames are drawn between the game's ticks with the camera
+  interpolated, one tick (16 ms) behind. Experimental; objects still move
+  at 62.5 steps a second.
+
+**Compared with Wine** (Wine 11.23 Staging, December 2026, so far): after the same
+steps the game writes the same save file byte for byte; the single pixels
+that flicker on the gun while turning, the daylight night-vision ellipse
+and the scope's off-centre circle are the original's own (the same under
+Wine). Picture and CPU use not compared yet.
+
+Third-party files: `runner/shaders/` (MIT, DOSBox Staging), `runner/third_party/`
+(Inter font, OFL; stb_truetype, public domain/MIT; LZMA SDK decoder, public
+domain), each with its notes.
+See `docs/STATUS.md` for where things stand and `docs/NOTES.md` for what is
+known about the executable.
