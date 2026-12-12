@@ -58,7 +58,7 @@ Options
                        (needs Vulkan; best on 1440p or 4K screens)
 --vsync                wait for the display
 --fps N                frames/s, 62-240 (default 62, the game's own): more
-                       are drawn between its ticks (experimental)
+                       are drawn between its ticks
 --mouse-sens PCT       mouse look speed (default 60)
 --launcher             show the launcher (the default without options)
 --version              print the version

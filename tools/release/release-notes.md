@@ -13,7 +13,7 @@ Started this way, the runner opens a launcher: it shows where the game is and th
 - The intro video, when the `ffmpeg` program is installed.
 - An optional CRT filter: DOSBox Staging's VGA monitor shaders, for the look of a late-1990s PC monitor. It needs Vulkan graphics drivers.
 - 1024x768 can be chosen in the game's Settings menu and with V in a mission; the main menu's dead online buttons (NovaWorld, Multiplayer Options, Update Product) are hidden.
-- Experimental: frame rates above 62.5 (`--fps`), the camera interpolated between the game's ticks.
+- Frame rates above 62.5 (`--fps`, launcher: 120), the camera interpolated between the game's ticks.
 
 Not yet: multiplayer, the game's Direct3D driver (the software renderer is used). Not tried: joysticks.
 
