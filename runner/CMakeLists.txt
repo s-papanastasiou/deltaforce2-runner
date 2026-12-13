@@ -144,6 +144,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/crt_shaders.S PROPERTIES
 add_executable(df2-runner
   src/main.cpp
   src/pe_image.cpp
+  src/game_config.cpp
   src/game_patches.cpp
   src/game/native.cpp
   src/game/terrain.cpp

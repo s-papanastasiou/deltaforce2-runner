@@ -96,6 +96,14 @@ Last updated 2026-12-13.
   Driver "Full Screen (Hardware)" (df2.cfg `video_type = 2`; 1 software,
   0 windowed) loads `Hw_d3d.dll`, its DirectX 6 renderer. On by default:
   `DF_D3D=0` leaves the DLL unloaded (the game then offers no hardware).
+  - Default renderer (user, 2026-12-13): the runner setting `hardware`
+    (launcher Display > Renderer, `--software`, settings.ini `renderer`)
+    is written into df2.cfg's video_type before each start
+    (`game_config.cpp`; software keeps 0 or 1). No df2.cfg yet (the game
+    writes it only when it quits): one is made with video_type and
+    game_res 5, 800x600 (the game's default is 640x480); the game takes
+    the rest from its defaults. Checked: fresh start, switching, a file
+    without video_type, a chosen game_res kept.
   - Loading: `pe_load_at` (relocations, exports) at 0xE20000 (Df2.exe
     ends at 0xE13000; the DLL's preferred 0x10000000 is in the heap),
     DllMain run; GetProcAddress for its exports; GetModuleHandleA(DDRAW)

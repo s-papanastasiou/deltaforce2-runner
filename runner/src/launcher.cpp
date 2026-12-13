@@ -510,10 +510,18 @@ void Launcher::tab_game(float y) {
 
 void Launcher::tab_display(float y) {
     int c = -1;
-    y = label_row(y, "Start in");
-    segmented(kPad, y, {"Full screen", "Window"}, s_.fullscreen ? 0 : 1, 30, c);
+    // Start in and renderer side by side.
+    text(f_.label, "Start in", kPad, y, kText);
+    float top = y + f_.label.line_height() + 6;
+    float w0 = segmented(kPad, top, {"Full screen", "Window"}, s_.fullscreen ? 0 : 1, 30, c);
     if (c >= 0) s_.fullscreen = c == 0;
-    y = hint(y + 46, "Alt+Enter switches while playing. --window");
+    const float xr = kPad + w0 + 28;
+    text(f_.label, "Renderer", xr, y, kText);
+    c = -1;
+    segmented(xr, top, {"Hardware (Direct3D)", "Software"}, s_.hardware ? 0 : 1, 35, c);
+    if (c >= 0) s_.hardware = c == 0;
+    y = hint(top + 46, "Alt+Enter switches while playing. Renderer: the game's Settings > Driver, set at each "
+                       "start. --window --software");
 
     // Window size and scaling side by side.
     y += 18;

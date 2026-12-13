@@ -22,8 +22,9 @@ Where it stands: quick missions and the first campaign mission play
 (menus, briefings, intro video, sound and music, scope, night vision,
 binoculars, third-person views, saving), and the game holds its full 62.5
 frames a second at 800x600, also in firefights. The game's Direct3D
-renderer works too (Settings, Driver: Full Screen (Hardware)), drawn by
-the runner in C++. Not yet: multiplayer, a joystick (untried), and a
+renderer works too, drawn by the runner in C++, and is the default.
+A fresh start opens full screen, with the game at 800x600 and no CRT
+filter. Not yet: multiplayer, a joystick (untried), and a
 campaign played through to the end. See `docs/STATUS.md`.
 
 <p align="center">
@@ -84,8 +85,10 @@ terrain and the HUD itself, and the DLL draws the objects, the gun,
 people and effects as textured, filtered and blended triangles. The
 runner provides DirectX 6's Direct3D for it (`runner/src/win32/d3d.cpp`)
 and fills the triangles in C++ (`d3d_raster.cpp`; large ones on several
-threads), not on the graphics card. It runs at 640x480, 800x600 and
-1024x768, at the game's 62.5 frames a second at 800x600. Set at 32 bits
+threads), not on the graphics card. It is the default: the launcher's
+Display tab has Renderer, Hardware or Software (`--software`), and the
+runner sets the game's driver to it at each start. It runs at 640x480,
+800x600 and 1024x768, at the game's 62.5 frames a second at 800x600. Set at 32 bits
 per pixel, the game draws its message boxes ("End Mission?") opaque
 instead of see-through; it does the same under Wine. Compared with Wine
 (December 2026): the same picture.

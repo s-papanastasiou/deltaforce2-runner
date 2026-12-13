@@ -14,7 +14,8 @@ Started this way, the runner opens a launcher: it shows where the game is and th
 - An optional CRT filter: DOSBox Staging's VGA monitor shaders, for the look of a late-1990s PC monitor. It needs Vulkan graphics drivers.
 - 1024x768 can be chosen in the game's Settings menu and with V in a mission; the main menu's dead online buttons (NovaWorld, Multiplayer Options, Update Product) are hidden.
 - Frame rates above 62.5 (`--fps`, launcher: 120), the camera interpolated between the game's ticks.
-- The game's Direct3D renderer: choose Full Screen (Hardware) as the Driver in the game's Settings. Objects, people and the gun are then drawn filtered and blended, by the runner itself, at 640x480, 800x600 or 1024x768.
+- The game's Direct3D renderer, now the default: objects, people and the gun are drawn filtered and blended, by the runner itself, at 640x480, 800x600 or 1024x768. The launcher's Display tab switches between Hardware and Software (`--software`).
+- A first start opens full screen at 800x600 (the game's own default is 640x480), without the CRT filter.
 
 Not yet: multiplayer. Not tried: joysticks.
 

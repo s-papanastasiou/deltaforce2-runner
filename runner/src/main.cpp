@@ -25,6 +25,7 @@
 #include "perf.h"
 #include "game/native.h"
 #include "game_locate.h"
+#include "game_config.h"
 #include "game_patches.h"
 #include "inno.h"
 #include "launcher.h"
@@ -162,6 +163,7 @@ int main(int argc, char** argv) {
     if (!win32::bind_imports(img)) return fail("This Df2.exe needs Windows functions the runner does not have.");
     win32::process_init(game_dir, img.image_base, game_args);
     win32::files_init(game_dir);
+    prepare_game_config(st.hardware);
     if (!cpu_init()) return fail("Cannot start the CPU emulator.");
 
     // Initial stack as Windows leaves it: a return address (here: straight
