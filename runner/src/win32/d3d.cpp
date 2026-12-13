@@ -25,6 +25,7 @@
 
 #include "../cpu.h"
 #include "../log.h"
+#include "../settings.h"
 #include "api.h"
 #include "com.h"
 #include "d3d_raster.h"
@@ -845,6 +846,11 @@ void prepare(Device3& d, DrawCmd& c) {
     d3d::State& s = c.state;
     std::memcpy(s.rs, d.rs, sizeof s.rs);
     std::memcpy(s.tss, d.tss, sizeof s.tss);
+    // The DLL asks for bilinear filtering on every texture (no mipmaps:
+    // MIPFILTER stays NONE). Sharp by default, as the software renderer
+    // looks (user, 2026-12-13); --smooth-textures keeps the DLL's choice.
+    if (!settings().smooth_textures)
+        for (auto& st : s.tss) st[d3d::TSS_MAGFILTER] = st[d3d::TSS_MINFILTER] = 1;
     s.clip_l = 0, s.clip_t = 0, s.clip_r = d.target->w, s.clip_b = d.target->h;
     if (d.current) {
         s.clip_l = std::max<int>(0, int(d.current->x));
