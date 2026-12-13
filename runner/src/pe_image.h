@@ -2,6 +2,7 @@
 // Loading a Win32 PE executable (Df2.exe) into guest memory.
 #pragma once
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ struct PeImage {
     // relocations of type HIGHLOW): every place the code or data holds the
     // address of something in the image.
     std::vector<uint32_t> relocations;
+    std::map<std::string, uint32_t> exports;  // name -> guest address
 };
 
 // Read `path` and copy it to its preferred base in guest memory (the game's
@@ -35,5 +37,8 @@ struct PeImage {
 // between sections when the header leaves VirtualSize at 0 (Watcom's linker
 // does). On failure, logs why and returns false.
 bool pe_load(const std::string& path, PeImage& out);
+// The same at `base` instead of the preferred address (a DLL): relocations
+// applied, exports read.
+bool pe_load_at(const std::string& path, PeImage& out, uint32_t base);
 
 }  // namespace df

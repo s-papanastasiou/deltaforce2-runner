@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// DirectDraw (DirectX 3-5 interfaces) on video.h.
+// DirectDraw (DirectX 3-6 interfaces) on video.h.
 //
 // Surfaces keep their pixels in guest memory, so the game's software
 // renderer writes them directly after Lock. What is on the primary surface
@@ -7,6 +7,7 @@
 // palette changes.
 #include <vector>
 #include <cstdlib>
+#include <cstring>
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -14,17 +15,15 @@
 #include "../guest_heap.h"
 #include "../log.h"
 #include "../video.h"
+#include "../cpu.h"
 #include "api.h"
 #include "com.h"
+#include "ddraw_surface.h"
 
 namespace df::win32 {
 
 namespace {
 
-constexpr uint32_t DD_OK = 0, DDERR_INVALIDPARAMS = E_INVALIDARG, DDERR_UNSUPPORTED = E_NOTIMPL,
-                   DDERR_GENERIC = E_FAIL, DDERR_NOTFOUND = 0x887600FF, DDERR_INVALIDOBJECT = 0x88760082,
-                   DDERR_OUTOFMEMORY = E_OUTOFMEMORY, DDERR_NOTLOCKED = 0x887601D6,
-                   DDERR_INVALIDRECT = 0x88760096;
 constexpr uint32_t DDSD_CAPS = 1, DDSD_HEIGHT = 2, DDSD_WIDTH = 4, DDSD_PITCH = 8, DDSD_BACKBUFFERCOUNT = 0x20,
                    DDSD_CKSRCBLT = 0x10000, DDSD_LPSURFACE = 0x800, DDSD_PIXELFORMAT = 0x1000,
                    DDSD_REFRESHRATE = 0x40000;
@@ -34,7 +33,7 @@ constexpr uint32_t DDSCAPS_BACKBUFFER = 0x4, DDSCAPS_COMPLEX = 0x8, DDSCAPS_FLIP
 constexpr uint32_t DDPF_PALETTEINDEXED8 = 0x20, DDPF_RGB = 0x40;
 constexpr uint32_t DDBLT_COLORFILL = 0x400, DDBLT_KEYSRC = 0x8000, DDBLT_KEYSRCOVERRIDE = 0x10000,
                    DDBLTFAST_SRCCOLORKEY = 1, DDCKEY_SRCBLT = 8;
-constexpr uint32_t kDescSize = 108;
+constexpr uint32_t kDescSize = 108, kDesc2Size = 124;  // DDSURFACEDESC, DDSURFACEDESC2
 
 const char* const kUnknown[] = {"QueryInterface", "AddRef", "Release"};
 
@@ -60,31 +59,23 @@ const std::vector<std::string> kPaletteMethods = methods({"GetCaps", "GetEntries
 const std::vector<std::string> kClipperMethods =
     methods({"GetClipList", "GetHWnd", "Initialize", "IsClipListChanged", "SetClipList", "SetHWnd"});
 
+// DirectX 6: IDirectDraw4 and IDirectDrawSurface4 extend the tables above.
+std::vector<std::string> plus(std::vector<std::string> v, std::initializer_list<const char*> more) {
+    for (const char* m : more) v.push_back(m);
+    return v;
+}
+const std::vector<std::string> kDraw4Methods =
+    plus(kDrawMethods, {"GetSurfaceFromDC", "RestoreAllSurfaces", "TestCooperativeLevel", "GetDeviceIdentifier"});
+const std::vector<std::string> kSurface4Methods =
+    plus(kSurfaceMethods, {"SetPrivateData", "GetPrivateData", "FreePrivateData", "GetUniquenessValue",
+                           "ChangeUniquenessValue"});
+uint32_t vt_draw4() { return com_vtable("DDRAW.DLL", "IDirectDraw4", kDraw4Methods); }
+
 uint32_t vt_draw() { return com_vtable("DDRAW.DLL", "IDirectDraw", kDrawMethods); }
 uint32_t vt_draw2() { return com_vtable("DDRAW.DLL", "IDirectDraw2", kDrawMethods); }
 uint32_t vt_surface() { return com_vtable("DDRAW.DLL", "IDirectDrawSurface", kSurfaceMethods); }
 uint32_t vt_palette() { return com_vtable("DDRAW.DLL", "IDirectDrawPalette", kPaletteMethods); }
 uint32_t vt_clipper() { return com_vtable("DDRAW.DLL", "IDirectDrawClipper", kClipperMethods); }
-
-struct Palette : ComObject {
-    PaletteEntry entries[256] = {};
-};
-
-struct Surface : ComObject {
-    int w = 0, h = 0, bpp = 8, pitch = 0;
-    uint32_t pixels = 0;  // guest address
-    uint32_t caps = 0;
-    bool primary = false;
-    std::shared_ptr<Surface> back;  // flip chain: the next buffer
-    std::shared_ptr<Palette> palette;
-    uint32_t palette_guest = 0;
-    bool has_ckey = false;
-    uint32_t ckey = 0;
-    int locks = 0;
-    ~Surface() override {
-        if (pixels) heap_free(pixels);
-    }
-};
 
 struct Clipper : ComObject {
     uint32_t hwnd = 0;
@@ -120,10 +111,26 @@ void fill_pixel_format(uint32_t p, int bpp) {
     }
 }
 
+// A surface's own DDPIXELFORMAT: the one it was created with, else the
+// display's for its depth.
+void surface_pixel_format(uint32_t p, const Surface& s) {
+    if (!s.has_format) return fill_pixel_format(p, s.bpp);
+    std::memset(guest_ptr(p), 0, 32);
+    guest_write<uint32_t>(p, 32);
+    guest_write<uint32_t>(p + 4, s.pf_flags);
+    guest_write<uint32_t>(p + 12, s.pf_bits);
+    guest_write<uint32_t>(p + 16, s.pf_r);
+    guest_write<uint32_t>(p + 20, s.pf_g);
+    guest_write<uint32_t>(p + 24, s.pf_b);
+    guest_write<uint32_t>(p + 28, s.pf_a);
+}
+
+// DDSURFACEDESC (108 bytes) or, when the caller's dwSize says so,
+// DDSURFACEDESC2 (124: the same fields, DDSCAPS2 grown to 16 bytes).
 void fill_desc(uint32_t d, const Surface& s, uint32_t pixels) {
-    uint32_t size = guest_read<uint32_t>(d);
-    std::memset(guest_ptr(d), 0, std::min<uint32_t>(size ? size : kDescSize, kDescSize));
-    guest_write<uint32_t>(d, kDescSize);
+    const uint32_t size = guest_read<uint32_t>(d) == kDesc2Size ? kDesc2Size : kDescSize;
+    std::memset(guest_ptr(d), 0, size);
+    guest_write<uint32_t>(d, size);
     guest_write<uint32_t>(d + 4, DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PITCH | DDSD_PIXELFORMAT |
                                      (pixels ? DDSD_LPSURFACE : 0) | (s.back ? DDSD_BACKBUFFERCOUNT : 0));
     guest_write<uint32_t>(d + 8, uint32_t(s.h));
@@ -135,7 +142,7 @@ void fill_desc(uint32_t d, const Surface& s, uint32_t pixels) {
         guest_write<uint32_t>(d + 64, s.ckey);
         guest_write<uint32_t>(d + 68, s.ckey);
     }
-    fill_pixel_format(d + 72, s.bpp);
+    surface_pixel_format(d + 72, s);
     guest_write<uint32_t>(d + 104, s.caps);
 }
 
@@ -151,6 +158,7 @@ std::shared_ptr<Surface> make_surface(int w, int h, int bpp, uint32_t caps) {
 }
 
 void present_primary() {
+    d3d_finish();
     auto p = g_primary.lock();
     if (!p) return;
     video_set_mode(p->w, p->h);
@@ -239,6 +247,8 @@ uint32_t DirectDrawCreate(uint32_t guid, Out<uint32_t> out, uint32_t outer) {
 
 // --- IUnknown for all DirectDraw objects --------------------------------------------
 
+uint32_t vt_surface4() { return com_vtable("DDRAW.DLL", "IDirectDrawSurface4", kSurface4Methods); }
+
 uint32_t dd_QueryInterface(uint32_t self, uint32_t riid, Out<uint32_t> out) {
     static const char* const kDraw2 = "{B3A6F3E0-2B43-11CF-A2DE-00AA00B93356}";
     static const char* const kDraw = "{6C14DB80-A733-11CE-A521-0020AF0BE560}";
@@ -250,11 +260,19 @@ uint32_t dd_QueryInterface(uint32_t self, uint32_t riid, Out<uint32_t> out) {
     if (!obj) return DDERR_INVALIDOBJECT;
     if (std::dynamic_pointer_cast<Draw>(obj)) {
         if (iid == kDraw2) return out.set(com_alias(obj, vt_draw2())), DD_OK;
+        if (iid == "{9C59509A-39BD-11D1-8C4A-00C04FD930C5}") return out.set(com_alias(obj, vt_draw4())), DD_OK;
+        if (iid == "{BB223240-E72B-11D0-A9B4-00AA00C0993E}" && d3d_enabled())  // IDirect3D3
+            return out.set(d3d_direct3d3(obj)), DD_OK;
         if (iid == kDraw) return out.set(com_alias(obj, vt_draw())), DD_OK;
     }
-    if (std::dynamic_pointer_cast<Surface>(obj))
+    if (std::dynamic_pointer_cast<Surface>(obj)) {
         for (const char* s : kSurf)
             if (iid == s) return com_addref(self), out.set(self), DD_OK;
+        if (iid == "{0B2B8630-AD35-11D0-8EA6-00609797EA5B}")  // IDirectDrawSurface4
+            return out.set(com_alias(obj, vt_surface4())), DD_OK;
+        if (iid == "{93281502-8CF8-11D0-89AB-00A0C9054129}" && d3d_enabled())  // IDirect3DTexture2
+            return out.set(d3d_texture2(obj)), DD_OK;
+    }
     DF_LOG("DirectDraw QueryInterface: %s not supported", iid.c_str());
     out.set(0);
     return E_NOINTERFACE;
@@ -313,10 +331,11 @@ uint32_t Draw_GetDisplayMode(uint32_t self, uint32_t desc) {
     return DD_OK;
 }
 
-uint32_t Draw_EnumDisplayModes(uint32_t self, uint32_t flags, uint32_t filter, uint32_t context, uint32_t callback) {
+// desc_size: kDescSize, or kDesc2Size for IDirectDraw4's callbacks.
+uint32_t enum_display_modes(uint32_t filter, uint32_t context, uint32_t callback, uint32_t desc_size) {
     static const int kSizes[][2] = {{320, 200}, {320, 240}, {400, 300}, {512, 384}, {640, 400},
                                     {640, 480}, {800, 600}, {1024, 768}, {1280, 1024}};
-    const uint32_t d = scratch_alloc(kDescSize);  // reused: the game copies what it needs
+    static const uint32_t d = scratch_alloc(kDesc2Size);  // reused: the game copies what it needs
     for (int bpp : depths())
         for (auto& sz : kSizes) {
             if (filter && (guest_read<uint32_t>(filter + 4) & DDSD_WIDTH) &&
@@ -327,13 +346,20 @@ uint32_t Draw_EnumDisplayModes(uint32_t self, uint32_t flags, uint32_t filter, u
             s.h = sz[1];
             s.bpp = bpp;
             s.pitch = s.w * bpp / 8;
-            guest_write<uint32_t>(d, kDescSize);
+            guest_write<uint32_t>(d, desc_size);
             fill_desc(d, s, 0);
             guest_write<uint32_t>(d + 4, DDSD_HEIGHT | DDSD_WIDTH | DDSD_PITCH | DDSD_PIXELFORMAT | DDSD_REFRESHRATE);
             guest_write<uint32_t>(d + 24, 60);
             if (cpu_call(callback, {d, context}) == 0) return DD_OK;  // DDENUMRET_CANCEL
         }
     return DD_OK;
+}
+
+uint32_t Draw_EnumDisplayModes(uint32_t self, uint32_t flags, uint32_t filter, uint32_t context, uint32_t callback) {
+    return enum_display_modes(filter, context, callback, kDescSize);
+}
+uint32_t Draw4_EnumDisplayModes(uint32_t self, uint32_t flags, uint32_t filter, uint32_t context, uint32_t callback) {
+    return enum_display_modes(filter, context, callback, kDesc2Size);
 }
 
 uint32_t Draw_GetCaps(uint32_t self, uint32_t driver, uint32_t hel) {
@@ -354,6 +380,27 @@ uint32_t Draw_GetCaps(uint32_t self, uint32_t driver, uint32_t hel) {
 uint32_t Draw_GetAvailableVidMem(uint32_t self, uint32_t caps, Out<uint32_t> total, Out<uint32_t> free) {
     total.set(8u << 20);
     free.set(8u << 20);
+    return DD_OK;
+}
+
+// IDirectDraw4 (only the game's Direct3D renderer, Hw_d3d.dll, asks for
+// it): a 16 MB card, as the 3D cards of 1999 (TNT2, Voodoo3). The DLL
+// offers a resolution only if three screens of it fit in video memory, so
+// 8 MB stopped it at 800x600; 16 MB lets it have 1024x768, which the
+// Settings menu offers (game_patches.cpp).
+constexpr uint32_t kVidMem4 = 16u << 20;
+uint32_t Draw4_GetCaps(uint32_t self, uint32_t driver, uint32_t hel) {
+    Draw_GetCaps(self, driver, hel);
+    for (uint32_t c : {driver, hel})
+        if (c && guest_read<uint32_t>(c) >= 68) {
+            guest_write<uint32_t>(c + 60, kVidMem4);
+            guest_write<uint32_t>(c + 64, kVidMem4);
+        }
+    return DD_OK;
+}
+uint32_t Draw4_GetAvailableVidMem(uint32_t self, uint32_t caps, Out<uint32_t> total, Out<uint32_t> free) {
+    total.set(kVidMem4);
+    free.set(kVidMem4);
     return DD_OK;
 }
 
@@ -383,6 +430,10 @@ uint32_t Draw_FlipToGDISurface(uint32_t self) { return DD_OK; }
 uint32_t Draw_CreateSurface(uint32_t self, uint32_t desc, Out<uint32_t> out, uint32_t outer) {
     const uint32_t flags = guest_read<uint32_t>(desc + 4);
     const uint32_t caps = (flags & DDSD_CAPS) ? guest_read<uint32_t>(desc + 104) : 0;
+    // Through IDirectDraw4: IDirectDrawSurface4 (its table extends the
+    // first one's, in the same order), back buffers included.
+    const bool v4 = guest_read<uint32_t>(self) == vt_draw4();
+    const uint32_t vt = v4 ? vt_surface4() : vt_surface();
     std::shared_ptr<Surface> s;
     if (caps & DDSCAPS_PRIMARYSURFACE) {
         const int backs = (flags & DDSD_BACKBUFFERCOUNT) ? int(guest_read<uint32_t>(desc + 20)) : 0;
@@ -396,7 +447,8 @@ uint32_t Draw_CreateSurface(uint32_t self, uint32_t desc, Out<uint32_t> out, uin
                                   (i == 0 ? DDSCAPS_BACKBUFFER : 0) | DDSCAPS_FLIP | DDSCAPS_COMPLEX |
                                       DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM);
             if (!b) return DDERR_OUTOFMEMORY;
-            com_new(b, vt_surface());
+            if (v4) b->draw4 = self;
+            com_new(b, vt);
             prev->back = b;
             prev = b;
         }
@@ -406,16 +458,33 @@ uint32_t Draw_CreateSurface(uint32_t self, uint32_t desc, Out<uint32_t> out, uin
         int w = (flags & DDSD_WIDTH) ? int(guest_read<uint32_t>(desc + 12)) : g_mode.w;
         int h = (flags & DDSD_HEIGHT) ? int(guest_read<uint32_t>(desc + 8)) : g_mode.h;
         int bpp = g_mode.bpp;
+        // DDPIXELFORMAT's bit count (dwZBufferBitDepth for a depth buffer).
         if (flags & DDSD_PIXELFORMAT) bpp = int(guest_read<uint32_t>(desc + 72 + 12));
-        s = make_surface(w, h, bpp, caps | ((caps & DDSCAPS_VIDEOMEMORY) ? 0 : DDSCAPS_SYSTEMMEMORY));
+        // Where it lives: as asked; a texture not asked for system memory is
+        // in video memory, as with a hardware Direct3D driver; the rest in
+        // system memory.
+        uint32_t where = DDSCAPS_SYSTEMMEMORY;
+        if (caps & (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY)) where = 0;
+        else if (caps & DDSCAPS_TEXTURE) where = DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM;
+        s = make_surface(w, h, bpp, caps | where);
         if (!s) return DDERR_OUTOFMEMORY;
+        if (flags & DDSD_PIXELFORMAT) {
+            s->has_format = true;
+            s->pf_flags = guest_read<uint32_t>(desc + 76);
+            s->pf_bits = guest_read<uint32_t>(desc + 84);
+            s->pf_r = guest_read<uint32_t>(desc + 88);
+            s->pf_g = guest_read<uint32_t>(desc + 92);
+            s->pf_b = guest_read<uint32_t>(desc + 96);
+            s->pf_a = guest_read<uint32_t>(desc + 100);
+        }
         DF_TRACE("CreateSurface: %dx%dx%d caps %x", w, h, bpp, caps);
     }
     if (flags & DDSD_CKSRCBLT) {
         s->has_ckey = true;
         s->ckey = guest_read<uint32_t>(desc + 64);
     }
-    out.set(com_new(s, vt_surface()));
+    if (v4) s->draw4 = self;
+    out.set(com_new(s, vt));
     return DD_OK;
 }
 
@@ -445,7 +514,7 @@ uint32_t Surf_GetSurfaceDesc(uint32_t self, uint32_t desc) {
 uint32_t Surf_GetPixelFormat(uint32_t self, uint32_t pf) {
     auto s = com_as<Surface>(self);
     if (!s) return no_surface("GetPixelFormat");
-    fill_pixel_format(pf, s->bpp);
+    surface_pixel_format(pf, *s);
     return DD_OK;
 }
 
@@ -457,11 +526,13 @@ uint32_t Surf_GetCaps(uint32_t self, uint32_t caps) {
 }
 
 uint32_t Surf_Lock(uint32_t self, uint32_t rect, uint32_t desc, uint32_t flags, uint32_t event) {
+    d3d_finish();  // queued Direct3D triangles first
     auto s = com_as<Surface>(self);
     if (!s) return no_surface("Lock");
     Rect r;
     if (!read_rect(rect, *s, r)) return DDERR_INVALIDRECT;
     ++s->locks;
+    ++s->version;  // may be written
     fill_desc(desc, *s, s->pixels + uint32_t(r.t * s->pitch + r.l * (s->bpp / 8)));
     return DD_OK;
 }
@@ -490,11 +561,17 @@ uint32_t Surf_GetAttachedSurface(uint32_t self, uint32_t caps, Out<uint32_t> out
         out.set(s->back->guest);
         return DD_OK;
     }
+    if (s->zbuffer && (want & DDSCAPS_ZBUFFER)) {
+        com_addref(s->zbuffer->guest);
+        out.set(s->zbuffer->guest);
+        return DD_OK;
+    }
     DF_LOG("GetAttachedSurface(caps %x): none", want);
     return DDERR_NOTFOUND;
 }
 
 uint32_t Surf_Flip(uint32_t self, uint32_t target, uint32_t flags) {
+    d3d_finish();
     auto s = com_as<Surface>(self);
     if (!s) return no_surface("Flip");
     // Rotate the pixel memory along the chain: the back buffer's picture
@@ -556,11 +633,13 @@ uint32_t Surf_SetClipper(uint32_t self, uint32_t clipper) { return DD_OK; }
 
 uint32_t Surf_Blt(uint32_t self, uint32_t dst_rect, uint32_t src_surf, uint32_t src_rect, uint32_t flags,
                   uint32_t fx) {
+    d3d_finish();
     auto d = com_as<Surface>(self);
     if (!d) return no_surface("Blt");
     Rect dr;
     if (!read_rect(dst_rect, *d, dr)) return DDERR_INVALIDRECT;
     if (flags & DDBLT_COLORFILL) {
+        ++d->version;
         fill_rect(*d, dr, fx ? guest_read<uint32_t>(fx + 80) : 0);
     } else {
         auto s = com_as<Surface>(src_surf);
@@ -575,6 +654,7 @@ uint32_t Surf_Blt(uint32_t self, uint32_t dst_rect, uint32_t src_surf, uint32_t 
             DF_LOG("Blt between %d and %d bits per pixel not supported", s->bpp, d->bpp);
             return DDERR_UNSUPPORTED;
         }
+        ++d->version;
         copy_rect(*d, dr, *s, sr, keyed, key);
     }
     if (d->primary) present_primary();
@@ -582,6 +662,7 @@ uint32_t Surf_Blt(uint32_t self, uint32_t dst_rect, uint32_t src_surf, uint32_t 
 }
 
 uint32_t Surf_BltFast(uint32_t self, uint32_t x, uint32_t y, uint32_t src_surf, uint32_t src_rect, uint32_t trans) {
+    d3d_finish();
     auto d = com_as<Surface>(self);
     auto s = com_as<Surface>(src_surf);
     if (!d || !s) return no_surface("BltFast");
@@ -589,8 +670,49 @@ uint32_t Surf_BltFast(uint32_t self, uint32_t x, uint32_t y, uint32_t src_surf, 
     if (!read_rect(src_rect, *s, sr)) return DDERR_INVALIDRECT;
     Rect dr{int(x), int(y), int(x) + (sr.r - sr.l), int(y) + (sr.b - sr.t)};
     if (dr.r > d->w || dr.b > d->h) return DDERR_INVALIDRECT;
+    ++d->version;
     copy_rect(*d, dr, *s, sr, (trans & DDBLTFAST_SRCCOLORKEY) && s->has_ckey, s->ckey);
     if (d->primary) present_primary();
+    return DD_OK;
+}
+
+// A depth buffer for Direct3D: the only attachment the game makes.
+uint32_t Surf_AddAttachedSurface(uint32_t self, uint32_t other) {
+    auto s = com_as<Surface>(self), z = com_as<Surface>(other);
+    if (!s || !z) return no_surface("AddAttachedSurface");
+    if (!(z->caps & DDSCAPS_ZBUFFER)) {
+        DF_LOG("AddAttachedSurface: only depth buffers can be attached (caps %x)", z->caps);
+        return DDERR_UNSUPPORTED;
+    }
+    com_addref(other);
+    s->zbuffer = z;
+    DF_LOG("AddAttachedSurface: %dx%d depth buffer, %u bits, to a %dx%d surface", z->w, z->h, z->pf_bits, s->w, s->h);
+    return DD_OK;
+}
+uint32_t Surf_DeleteAttachedSurface(uint32_t self, uint32_t flags, uint32_t other) {
+    auto s = com_as<Surface>(self);
+    if (!s || !s->zbuffer || (other && com_as<Surface>(other) != s->zbuffer)) return DDERR_NOTFOUND;
+    const uint32_t z = s->zbuffer->guest;
+    s->zbuffer.reset();
+    com_release(z);
+    return DD_OK;
+}
+// The IDirectDraw4 the surface was made with, with a reference (Wine:
+// ddraw_surface7_GetDDInterface by the surface's version).
+uint32_t Surf_GetDDInterface(uint32_t self, Out<uint32_t> out) {
+    auto s = com_as<Surface>(self);
+    if (!s || !s->draw4) return out.set(0), DDERR_INVALIDOBJECT;
+    com_addref(s->draw4);
+    out.set(s->draw4);
+    return DD_OK;
+}
+
+// DDDEVICEIDENTIFIER: driver and description (512 characters each), driver
+// version, vendor, device, subsystem and revision ids, a GUID.
+uint32_t Draw4_GetDeviceIdentifier(uint32_t self, uint32_t id, uint32_t flags) {
+    std::memset(guest_ptr(id), 0, 512 + 512 + 8 + 16 + 16);
+    std::strcpy(reinterpret_cast<char*>(guest_ptr(id)), "df2-runner");
+    std::strcpy(reinterpret_cast<char*>(guest_ptr(id + 512)), "Delta Force 2 runner Direct3D");
     return DD_OK;
 }
 
@@ -636,7 +758,34 @@ uint32_t Clip_GetHWnd(uint32_t self, Out<uint32_t> hwnd) {
     return DD_OK;
 }
 
+// The display, as Windows lists the primary one: no GUID, "Primary Display
+// Driver", "display" (Microsoft's DirectDrawEnumerate documentation).
+namespace {
+uint32_t enum_display(uint32_t callback, uint32_t context, bool ex) {
+    static const uint32_t desc = [] {
+        const char* t = "Primary Display Driver";
+        const uint32_t a = scratch_alloc(uint32_t(std::strlen(t) + 1));
+        std::memcpy(guest_ptr(a), t, std::strlen(t) + 1);
+        return a;
+    }();
+    static const uint32_t name = [] {
+        const uint32_t a = scratch_alloc(8);
+        std::memcpy(guest_ptr(a), "display", 8);
+        return a;
+    }();
+    if (ex) cpu_call(callback, {0, desc, name, context, 0});
+    else cpu_call(callback, {0, desc, name, context});
+    return DD_OK;
+}
+}  // namespace
+uint32_t DirectDrawEnumerateA(uint32_t callback, uint32_t context) { return enum_display(callback, context, false); }
+uint32_t DirectDrawEnumerateExA(uint32_t callback, uint32_t context, uint32_t flags) {
+    return enum_display(callback, context, true);
+}
+
 DF_API("DDRAW.DLL", DirectDrawCreate);
+DF_API("DDRAW.DLL", DirectDrawEnumerateA);
+DF_API("DDRAW.DLL", DirectDrawEnumerateExA);
 namespace {
 // One registration per interface name (the registrar's variable name comes
 // from the function name, so give each interface its own aliases).
@@ -654,6 +803,8 @@ DD_ALIAS(IDirectDraw2);
 DD_ALIAS(IDirectDrawSurface);
 DD_ALIAS(IDirectDrawPalette);
 DD_ALIAS(IDirectDrawClipper);
+DD_ALIAS(IDirectDraw4);
+DD_ALIAS(IDirectDrawSurface4);
 }  // namespace
 
 #define DD_METHOD(IFACE, NAME, FN) DF_API_AS("DDRAW.DLL", #IFACE "::" #NAME, FN)
@@ -676,6 +827,50 @@ DD_BOTH(CreateSurface, Draw_CreateSurface);
 DD_BOTH(CreatePalette, Draw_CreatePalette);
 DD_BOTH(CreateClipper, Draw_CreateClipper);
 DD_METHOD(IDirectDraw2, GetAvailableVidMem, Draw_GetAvailableVidMem);
+
+// IDirectDraw4 and IDirectDrawSurface4: the same handlers (descriptors
+// follow the caller's dwSize).
+#define DD4(IFACE, NAME, FN) \
+    static const ::df::win32::Registrar df_api4_##IFACE##_##NAME{"DDRAW.DLL", #IFACE "::" #NAME, \
+                                                                  Wrap<&FN>::kArgs, &Wrap<&FN>::call}
+DD4(IDirectDraw4, SetCooperativeLevel, Draw_SetCooperativeLevel);
+DD4(IDirectDraw4, SetDisplayMode, Draw2_SetDisplayMode);
+DD4(IDirectDraw4, RestoreDisplayMode, Draw_RestoreDisplayMode);
+DD4(IDirectDraw4, GetDisplayMode, Draw_GetDisplayMode);
+DD4(IDirectDraw4, EnumDisplayModes, Draw4_EnumDisplayModes);
+DD4(IDirectDraw4, GetCaps, Draw4_GetCaps);
+DD4(IDirectDraw4, GetMonitorFrequency, Draw_GetMonitorFrequency);
+DD4(IDirectDraw4, WaitForVerticalBlank, Draw_WaitForVerticalBlank);
+DD4(IDirectDraw4, GetVerticalBlankStatus, Draw_GetVerticalBlankStatus);
+DD4(IDirectDraw4, FlipToGDISurface, Draw_FlipToGDISurface);
+DD4(IDirectDraw4, CreateSurface, Draw_CreateSurface);
+DD4(IDirectDraw4, CreatePalette, Draw_CreatePalette);
+DD4(IDirectDraw4, CreateClipper, Draw_CreateClipper);
+DD4(IDirectDraw4, GetAvailableVidMem, Draw4_GetAvailableVidMem);
+DD4(IDirectDraw4, GetDeviceIdentifier, Draw4_GetDeviceIdentifier);
+DD4(IDirectDrawSurface4, GetSurfaceDesc, Surf_GetSurfaceDesc);
+DD4(IDirectDrawSurface4, GetPixelFormat, Surf_GetPixelFormat);
+DD4(IDirectDrawSurface4, GetCaps, Surf_GetCaps);
+DD4(IDirectDrawSurface4, Lock, Surf_Lock);
+DD4(IDirectDrawSurface4, Unlock, Surf_Unlock);
+DD4(IDirectDrawSurface4, IsLost, Surf_IsLost);
+DD4(IDirectDrawSurface4, Restore, Surf_Restore);
+DD4(IDirectDrawSurface4, PageLock, Surf_PageLock);
+DD4(IDirectDrawSurface4, PageUnlock, Surf_PageUnlock);
+DD4(IDirectDrawSurface4, GetBltStatus, Surf_GetBltStatus);
+DD4(IDirectDrawSurface4, GetFlipStatus, Surf_GetFlipStatus);
+DD4(IDirectDrawSurface4, GetAttachedSurface, Surf_GetAttachedSurface);
+DD4(IDirectDrawSurface4, AddAttachedSurface, Surf_AddAttachedSurface);
+DD4(IDirectDrawSurface4, DeleteAttachedSurface, Surf_DeleteAttachedSurface);
+DD4(IDirectDrawSurface4, GetDDInterface, Surf_GetDDInterface);
+DD4(IDirectDrawSurface4, Flip, Surf_Flip);
+DD4(IDirectDrawSurface4, SetPalette, Surf_SetPalette);
+DD4(IDirectDrawSurface4, GetPalette, Surf_GetPalette);
+DD4(IDirectDrawSurface4, SetColorKey, Surf_SetColorKey);
+DD4(IDirectDrawSurface4, GetColorKey, Surf_GetColorKey);
+DD4(IDirectDrawSurface4, SetClipper, Surf_SetClipper);
+DD4(IDirectDrawSurface4, Blt, Surf_Blt);
+DD4(IDirectDrawSurface4, BltFast, Surf_BltFast);
 
 DD_METHOD(IDirectDrawSurface, GetSurfaceDesc, Surf_GetSurfaceDesc);
 DD_METHOD(IDirectDrawSurface, GetPixelFormat, Surf_GetPixelFormat);

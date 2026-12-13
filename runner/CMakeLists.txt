@@ -103,6 +103,8 @@ add_library(df_win32 OBJECT
   src/win32/async.cpp
   src/win32/com.cpp
   src/win32/ddraw.cpp
+  src/win32/d3d.cpp
+  src/win32/d3d_raster.cpp
   src/win32/wsock32.cpp
   src/win32/gamedlls.cpp
   src/win32/dsound.cpp
@@ -142,6 +144,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/crt_shaders.S PROPERTIES
 add_executable(df2-runner
   src/main.cpp
   src/pe_image.cpp
+  src/game_config.cpp
   src/game_patches.cpp
   src/game/native.cpp
   src/game/terrain.cpp

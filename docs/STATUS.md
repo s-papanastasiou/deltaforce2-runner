@@ -1,6 +1,6 @@
 # Project status and how to pick it up
 
-Last updated 2026-12-12.
+Last updated 2026-12-13.
 
 ## Where things stand
 
@@ -46,8 +46,9 @@ Last updated 2026-12-12.
   picture within 5-8% of the unfiltered frame per channel at 800x600, 11%
   each at 1024x768: brightness, no tint).
 - **Frame rates above 62.5** (user request, 2026-12-12): DF1's experimental
-  `--fps N` (63-240; launcher Display tab, "120", no longer marked
-  experimental after the user's try on a screen;
+  `--fps N` (63-240; launcher Display tab, "120 (experimental)": the
+  label was dropped after the user's try on a screen, then put back with
+  a note that it needs a fast CPU, user, 2026-12-13;
   `game/frames.cpp`). Df2.exe has DF1's main loop shape (FUN_00468ab0:
   tick [s+0x24] per 16 ms, one draw [s+0x28], Sleep(0) when idle) and
   camera (FUN_00413dd0 -> 0xbf2b48, x y z and three angles, from the
@@ -92,6 +93,85 @@ Last updated 2026-12-12.
   8x8 debug font scaled to the window (2x at 1080 rows), drawn after the
   CRT filter; frames shown per half second, --fps's extra frames
   included; not in DF_SHOTS. Tried on a screen by the user: works.
+- **Direct3D renderer** (user request, 2026-12-13): the game's Settings
+  Driver "Full Screen (Hardware)" (df2.cfg `video_type = 2`; 1 software,
+  0 windowed) loads `Hw_d3d.dll`, its DirectX 6 renderer. On by default:
+  `DF_D3D=0` leaves the DLL unloaded (the game then offers no hardware).
+  - Default renderer (user, 2026-12-13): the runner setting `hardware`
+    (launcher Display > Renderer, `--software`, settings.ini `renderer`)
+    is written into df2.cfg's video_type before each start
+    (`game_config.cpp`; software keeps 0 or 1). No df2.cfg yet (the game
+    writes it only when it quits): one is made with video_type and
+    game_res 5, 800x600 (the game's default is 640x480); the game takes
+    the rest from its defaults. Checked: fresh start, switching, a file
+    without video_type, a chosen game_res kept.
+  - Loading: `pe_load_at` (relocations, exports) at 0xE20000 (Df2.exe
+    ends at 0xE13000; the DLL's preferred 0x10000000 is in the heap),
+    DllMain run; GetProcAddress for its exports; GetModuleHandleA(DDRAW)
+    answered (the DLL bails out without it).
+  - DirectDraw: IDirectDraw4 / IDirectDrawSurface4 on the same objects
+    (124-byte DDSURFACEDESC2 when the caller's dwSize says so), stored
+    pixel formats (textures 1555 and 4444, depth 24-in-32 at the top),
+    AddAttachedSurface (depth buffer), GetDDInterface,
+    GetDeviceIdentifier, DirectDrawEnumerateA/ExA, GetForegroundWindow,
+    SetRect. IDirectDraw4 reports 16 MB of video memory (8 MB for the
+    rest): the DLL offers a mode only if three screens of it fit, so 8 MB
+    stopped it at 800x600 (0x100018c0).
+  - `win32/d3d.cpp`: IDirect3D3 (EnumDevices RGB then HAL as Wine,
+    FindDevice, EnumZBufferFormats, CreateDevice, CreateViewport),
+    IDirect3DDevice3 (render and texture stage states, SetTexture,
+    DrawPrimitive / DrawIndexedPrimitive of pre-transformed vertices:
+    points, lines, triangle lists, strips, fans), IDirect3DViewport3
+    (Clear2 in render-target coordinates), IDirect3DTexture2. Textures:
+    the surface converted to ARGB8888 when its `version` (bumped by Lock,
+    Blt, BltFast) changed.
+  - `win32/d3d_raster.cpp`: Direct3D 6 rules (pixel centres at whole
+    coordinates, top-left fill, 1/16-pixel positions), perspective-correct
+    colour and texture coordinates, depth test/write against the game's
+    depth buffer (the CPU writes the terrain's depths before BeginScene:
+    Df2.exe's own 32-bit depths, about z * 2^32, copied as they are at
+    0x464120; so the 24 depth bits are the word's top 24, mask
+    0xFFFFFF00, as on the cards of the day. Wine's 0x00FFFFFF read them
+    wrong: objects showed through the hills in front of them),
+    point/bilinear, wrap/mirror/clamp, texture stages, specular, vertex
+    fog, alpha test, blending. Spans per row from the edge equations;
+    triangles with a bounding box of 8192 pixels or more go to up to 8
+    threads in interleaved 8-row bands (the same picture: rows of one
+    triangle do not overlap). Offline benchmark: full-screen blended
+    bilinear layer 23.7 -> 4.1 ns a pixel.
+  - Fast state calls: SetRenderState and SetTextureStageState (vtable
+    slots 22 and 40) point to x86 stubs in guest memory that store into
+    the device's state arrays (also guest memory) and return; the rest
+    jump to the original thunk. Not with DF_TRACE (every call traced).
+  - Render thread: a draw call copies its vertices and state into a
+    command; one thread draws them in order. d3d_finish() before
+    anything touches pixels (Lock, Blt, BltFast, Flip, presenting,
+    freeing a surface, Clear, SetRenderTarget). Textures go as shared
+    buffers. The worker spins 10 us before sleeping. DF_D3D_SYNC=1 draws
+    in the call. Same pixels as in the call (gun identical; the sky's
+    stars and snow move). CPU over the 75 s walk: user 27.1 -> 30.4 s.
+  - `--fps 120` on the walk: 102 -> 113 (fast state calls) -> 122
+    frames/s (render thread); software 124.
+  - Per frame: Flip, Clear2 (depth only), Lock the back buffer (the CPU
+    copies its terrain and HUD frame in: 0x425380) and the depth buffer,
+    BeginScene, ~500 DrawPrimitive (one triangle each) with ~16 state
+    calls apiece, EndScene.
+  - Checked (headless): first quick mission, Front Runner and a third
+    after it (mission -> End Mission -> next: device and surfaces released
+    and made again), 640x480 / 800x600 / 1024x768 chosen in the game's own
+    Settings, `--fps 120`, death and third-person views. 62.5 frames/s at
+    800x600 (worst 62.1 on the walk); 1024x768 mean 55. Before the two
+    speed-ups below, at `--fps 120` (DF_PROFILE, by return address):
+    DrawPrimitive 13%, SetTextureStageState 11%, SetRenderState 6%,
+    the DLL's own code the rest of its 44%.
+  - Compared with Wine (Xvfb 800x600x24, own prefix, xdotool): the gun and
+    scene match. The opaque black message boxes ("End Mission?", "Game
+    Over") are the game's at 32 bits per pixel: the same under Wine; at
+    16 bits (DF_DEPTHS=16) they are see-through as in software. The DLL
+    takes the desktop's depth (GetDisplayMode before any mode is set).
+  - The frame where the player dies has a red full-screen tint, a large
+    blended layer (seen once at 1024x768 and once at 800x600; not
+    compared with Wine or software at that exact frame).
 - Launcher: Delta Force 2 / 1999, saves in drive-c/DF2, "Intro video"
   (Play / Skip, says whether ffmpeg is there).
 - Not done: Ghidra annotations; docs/NOTES.md is thinner than DF1's.

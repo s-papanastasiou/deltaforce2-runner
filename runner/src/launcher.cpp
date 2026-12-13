@@ -510,10 +510,18 @@ void Launcher::tab_game(float y) {
 
 void Launcher::tab_display(float y) {
     int c = -1;
-    y = label_row(y, "Start in");
-    segmented(kPad, y, {"Full screen", "Window"}, s_.fullscreen ? 0 : 1, 30, c);
+    // Start in and renderer side by side.
+    text(f_.label, "Start in", kPad, y, kText);
+    float top = y + f_.label.line_height() + 6;
+    float w0 = segmented(kPad, top, {"Full screen", "Window"}, s_.fullscreen ? 0 : 1, 30, c);
     if (c >= 0) s_.fullscreen = c == 0;
-    y = hint(y + 46, "Alt+Enter switches while playing. --window");
+    const float xr = kPad + w0 + 28;
+    text(f_.label, "Renderer", xr, y, kText);
+    c = -1;
+    segmented(xr, top, {"Hardware (Direct3D)", "Software"}, s_.hardware ? 0 : 1, 35, c);
+    if (c >= 0) s_.hardware = c == 0;
+    y = hint(top + 46, "Alt+Enter switches while playing. Renderer: the game's Settings > Driver, set at each "
+                       "start. --window --software");
 
     // Window size and scaling side by side.
     y += 18;
@@ -557,11 +565,12 @@ void Launcher::tab_display(float y) {
     x2 = std::max(kPad + w + 28, x2);
     text(f_.label, "Frame rate", x2, y, kText);
     c = -1;
-    segmented(x2, row, {"62 (original)", s_.fps > 62 && s_.fps != 120 ? std::to_string(s_.fps) : "120"},
+    segmented(x2, row,
+              {"62 (original)", (s_.fps > 62 && s_.fps != 120 ? std::to_string(s_.fps) : "120") + " (experimental)"},
               s_.fps > 62 ? 1 : 0, 70, c);
     if (c >= 0) s_.fps = c == 1 ? (s_.fps > 62 ? s_.fps : 120) : 62;
-    hint(row + 46, s_.fps > 62 ? "Frames between the game's 62.5 ticks/s, the camera in between (16 ms behind). "
-                                 "Vsync on: one per refresh of the display. --vsync --fps"
+    hint(row + 46, s_.fps > 62 ? "Experimental, needs a fast CPU. Camera interpolated, 16 ms behind. Vsync on: "
+                                 "one per refresh. --vsync --fps"
                                  : "Vsync off is smoother here: the game paces itself. --vsync --fps");
 }
 

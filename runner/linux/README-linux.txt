@@ -58,10 +58,23 @@ Options
                        (needs Vulkan; best on 1440p or 4K screens)
 --vsync                wait for the display
 --fps N                frames/s, 62-240 (default 62, the game's own): more
-                       are drawn between its ticks
+                       are drawn between its ticks (experimental; needs a
+                       fast CPU)
 --mouse-sens PCT       mouse look speed (default 60)
+--software             the game's software renderer (default: its Direct3D one)
 --launcher             show the launcher (the default without options)
 --version              print the version
+
+Direct3D
+--------
+Hardware (the default) uses the game's own Direct3D renderer: the
+objects, people and the gun are drawn filtered and blended. The
+launcher's Display tab chooses Hardware or Software (--software); the
+runner sets the game's Settings > Driver to it at each start. A first
+start puts the game at 800x600 (its own default is 640x480). The runner
+draws them itself, without the graphics card; 640x480, 800x600 and
+1024x768. At 32 bits per pixel the game's message boxes are opaque, as
+under Windows or Wine at that depth.
 
 Changes to the game
 -------------------

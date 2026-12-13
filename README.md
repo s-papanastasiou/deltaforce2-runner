@@ -21,10 +21,11 @@ for the first game, whose code this project starts from:
 Where it stands: quick missions and the first campaign mission play
 (menus, briefings, intro video, sound and music, scope, night vision,
 binoculars, third-person views, saving), and the game holds its full 62.5
-frames a second at 800x600, also in firefights. Not yet: multiplayer, the
-game's Direct3D driver (the software renderer is used), a joystick
-(untried), and a campaign played through to the end. See
-`docs/STATUS.md`.
+frames a second at 800x600, also in firefights. The game's Direct3D
+renderer works too, drawn by the runner in C++, and is the default.
+A fresh start opens full screen, with the game at 800x600 and no CRT
+filter. Not yet: multiplayer, a joystick (untried), and a
+campaign played through to the end. See `docs/STATUS.md`.
 
 <p align="center">
   <img src="docs/screenshots/quick-missions.png" alt="Quick Missions screen" width="49%">
@@ -72,10 +73,34 @@ modified):
 - The main menu's "Play on NovaWorld", "Multiplayer Options" and "Update
   Product" buttons are hidden (no multiplayer yet; their online services
   are long gone).
-- Frame rates above the game's 62.5: with `--fps 120` (launcher: Display,
-  Frame rate) frames are drawn between the game's ticks with the camera
-  interpolated, one tick (16 ms) behind. Objects still move at 62.5
-  steps a second.
+- Frame rates above the game's 62.5 (experimental): with `--fps 120`
+  (launcher: Display, Frame rate) frames are drawn between the game's
+  ticks with the camera interpolated, one tick (16 ms) behind. Objects
+  still move at 62.5 steps a second. It needs substantial processing
+  power: every extra frame is drawn by the emulated game on the CPU,
+  about twice the work of 62.5 frames a second, more with the Direct3D
+  renderer and at 1024x768.
+
+**Direct3D.** The game's Settings menu offers three drivers: Windowed,
+Full Screen (Software) and Full Screen (Hardware). Hardware loads the
+game's own Direct3D 6 renderer, `Hw_d3d.dll`: the game still draws the
+terrain and the HUD itself, and the DLL draws the objects, the gun,
+people and effects as textured, filtered and blended triangles. The
+runner provides DirectX 6's Direct3D for it (`runner/src/win32/d3d.cpp`)
+and fills the triangles in C++ (`d3d_raster.cpp`; large ones on several
+threads), not on the graphics card. It is the default: the launcher's
+Display tab has Renderer, Hardware or Software (`--software`), and the
+runner sets the game's driver to it at each start. It runs at 640x480,
+800x600 and 1024x768, at the game's 62.5 frames a second at 800x600. Set at 32 bits
+per pixel, the game draws its message boxes ("End Mission?") opaque
+instead of see-through; it does the same under Wine. Compared with Wine
+(December 2026): the same picture.
+
+> **Note:** "Hardware" is the game's name for this mode. Here nothing is
+> accelerated on the graphics card: the runner draws the Direct3D
+> triangles in software, on the CPU. It still makes the game's 3D look
+> better: textures are perspective-correct and smoothly filtered, and
+> objects are blended.
 
 **Compared with Wine** (Wine 11.23 Staging, December 2026, so far): after the same
 steps the game writes the same save file byte for byte; the single pixels

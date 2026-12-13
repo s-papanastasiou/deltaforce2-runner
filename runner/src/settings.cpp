@@ -67,6 +67,7 @@ Settings load_settings() {
         else if (k == "mouse-sens") to_int(v, 10, 300, s.mouse_sens);
         else if (k == "fps") to_int(v, 62, 240, s.fps);
         else if (k == "intro") s.intro = v != "false";
+        else if (k == "renderer") s.hardware = v != "software";
     }
     return s;
 }
@@ -84,7 +85,8 @@ bool save_settings(const Settings& s) {
         << "vsync = " << (s.vsync ? "true" : "false") << "\n"
         << "fps = " << s.fps << "\n"
         << "mouse-sens = " << s.mouse_sens << "\n"
-        << "intro = " << (s.intro ? "true" : "false") << "\n";
+        << "intro = " << (s.intro ? "true" : "false") << "\n"
+        << "renderer = " << (s.hardware ? "hardware" : "software") << "\n";
     if (!out) {
         DF_LOG("cannot write %s", f.c_str());
         return false;
@@ -104,6 +106,7 @@ std::vector<std::string> settings_args(const Settings& s) {
     if (s.mouse_sens != d.mouse_sens) a.push_back("--mouse-sens " + std::to_string(s.mouse_sens));
     if (s.fps != d.fps) a.push_back("--fps " + std::to_string(s.fps));
     if (s.intro != d.intro) a.push_back(s.intro ? "--intro" : "--no-intro");
+    if (s.hardware != d.hardware) a.push_back(s.hardware ? "--hardware" : "--software");
     return a;
 }
 
@@ -137,6 +140,10 @@ bool parse_setting(int argc, char** argv, int& i, Settings& s, std::string& erro
         s.intro = true;
     } else if (a == "--no-intro") {
         s.intro = false;
+    } else if (a == "--hardware") {
+        s.hardware = true;
+    } else if (a == "--software") {
+        s.hardware = false;
     } else if (a == "--mouse-sens") {
         const char* v = value();
         if (!v || !to_int(v, 10, 300, s.mouse_sens)) error = "--mouse-sens needs a percentage (10-300)";
@@ -155,9 +162,12 @@ const char* settings_usage() {
            "  --crt                CRT filter: DOSBox Staging's VGA monitor shaders (Vulkan); Alt+C\n"
            "  --vsync              wait for the display (smoother on some screens, slower)\n"
            "  --fps N              frames/s, 62-240 (default 62, the game's own): more are drawn\n"
-           "                       between its ticks, the camera interpolated\n"
+           "                       between its ticks, the camera interpolated (experimental;\n"
+           "                       needs a fast CPU)\n"
            "  --mouse-sens PCT     mouse look speed, percent of the pointer's movement (default 60)\n"
            "  --no-intro           skip the intro video (it needs the ffmpeg program)\n"
+           "  --software           the game's software renderer (default: its hardware one,\n"
+           "                       Direct3D, drawn by the runner); sets df2.cfg's video_type\n"
            "  --unpack-installer SETUP.exe DIR\n"
            "                       unpack the game from GOG's installer into DIR and quit\n";
 }

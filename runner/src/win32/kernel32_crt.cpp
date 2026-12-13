@@ -18,7 +18,9 @@
 #include <string>
 #include <vector>
 
+#include "../cpu.h"
 #include "../guest_heap.h"
+#include "../pe_image.h"
 #include "../log.h"
 #include "../settings.h"
 #include "../movie.h"
@@ -28,6 +30,8 @@
 #include "process.h"
 
 namespace df::win32 {
+
+bool d3d_enabled();  // d3d.cpp
 
 namespace {
 
@@ -282,6 +286,13 @@ std::map<uint32_t, std::string>& modules() {
     static std::map<uint32_t, std::string> m;
     return m;
 }
+// DLLs of the game's own loaded as on Windows: Hw_d3d.dll, its Direct3D
+// renderer (DF_D3D=1), at 0xE20000 (Df2.exe ends at 0xE13000; the DLL's
+// preferred base is inside the heap), relocated, its DllMain run.
+std::map<uint32_t, PeImage>& loaded_dlls() {
+    static std::map<uint32_t, PeImage> m;
+    return m;
+}
 std::string module_name(std::string s) {
     if (auto slash = s.find_last_of("\\/"); slash != std::string::npos) s = s.substr(slash + 1);
     for (char& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -303,6 +314,20 @@ uint32_t LoadLibraryA(Str name) {
             DF_LOG("LoadLibraryA(%s) -> %08x", name.str().c_str(), h);
             return h;
         }
+    if (dll == "HW_D3D.DLL" && d3d_enabled()) {
+        for (auto& [h, img] : loaded_dlls()) return h;
+        const std::string path = host_existing("C:\\DF2\\" + dll);
+        PeImage img;
+        if (!path.empty() && pe_load_at(path, img, 0xE20000)) {
+            bind_imports(img);
+            const uint32_t h = img.image_base;
+            loaded_dlls()[h] = img;
+            modules()[h] = dll;
+            const uint32_t ok = cpu_call(img.entry, {h, 1, 0});  // DLL_PROCESS_ATTACH
+            DF_LOG("LoadLibraryA(%s) -> %08x, DllMain %u", dll.c_str(), h, ok);
+            return h;
+        }
+    }
     DF_LOG("LoadLibraryA(%s): not available", name.str().c_str());
     set_last_error(kErrModNotFound);
     return 0;
@@ -313,6 +338,10 @@ uint32_t GetProcAddress(uint32_t module, uint32_t proc) {
     if (auto it = modules().find(module); it != modules().end()) dll = it->second;
     const std::string name = proc < 0x10000 ? "#" + std::to_string(proc) : guest_string(proc, 256);
     uint32_t t = dll.empty() ? 0 : thunk_for(dll, name);
+    if (auto it = loaded_dlls().find(module); it != loaded_dlls().end()) {
+        auto e = it->second.exports.find(name);
+        t = e != it->second.exports.end() ? e->second : 0;
+    }
     DF_LOG("GetProcAddress(%s, %s) -> %08x", dll.c_str(), name.c_str(), t);
     if (!t) set_last_error(kErrProcNotFound);
     return t;

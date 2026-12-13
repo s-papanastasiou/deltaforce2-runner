@@ -7,8 +7,10 @@
 // (launcher.h); its settings are kept in ~/.local/share/df2-runner/settings.ini.
 // The options are in settings.h (--help lists them).
 // Environment: DF_GAME_DIR (as --game-dir), DF_TRACE=1 (log every call into
-// the Windows replacement), DF_COUNT=1 (count executed instructions); for
-// scripted runs (DF_INPUT, DF_SHOTS, DF_EXIT_AFTER) there is no launcher.
+// the Windows replacement), DF_COUNT=1 (count executed instructions),
+// DF_D3D=0 (no Direct3D: Hw_d3d.dll is not loaded), DF_D3D_SYNC=1 (Direct3D
+// triangles drawn in the call, not on their own thread); for scripted runs
+// (DF_INPUT, DF_SHOTS, DF_EXIT_AFTER) there is no launcher.
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -23,6 +25,7 @@
 #include "perf.h"
 #include "game/native.h"
 #include "game_locate.h"
+#include "game_config.h"
 #include "game_patches.h"
 #include "inno.h"
 #include "launcher.h"
@@ -160,6 +163,7 @@ int main(int argc, char** argv) {
     if (!win32::bind_imports(img)) return fail("This Df2.exe needs Windows functions the runner does not have.");
     win32::process_init(game_dir, img.image_base, game_args);
     win32::files_init(game_dir);
+    prepare_game_config(st.hardware);
     if (!cpu_init()) return fail("Cannot start the CPU emulator.");
 
     // Initial stack as Windows leaves it: a return address (here: straight

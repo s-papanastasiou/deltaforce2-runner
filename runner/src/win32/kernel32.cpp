@@ -41,8 +41,16 @@ uint32_t SetEnvironmentVariableA(Str name, Str value) {
 }
 uint32_t SetEnvironmentVariableW(uint32_t, uint32_t) { return 1; }
 
+uint32_t LoadLibraryA(Str name);
+bool d3d_enabled();
 uint32_t GetModuleHandleA(Str name) {
     if (name.null()) return process().image_base;
+    // Hw_d3d.dll looks for DDRAW.DLL, loaded on Windows as its import.
+    if (d3d_enabled()) {
+        std::string n = name.str();
+        for (char& c : n) c = char(std::toupper(static_cast<unsigned char>(c)));
+        if (n == "DDRAW.DLL" || n == "DDRAW") return LoadLibraryA(name);
+    }
     DF_LOG("GetModuleHandleA(%s): not loaded", name.str().c_str());
     set_last_error(126);  // ERROR_MOD_NOT_FOUND
     return 0;
