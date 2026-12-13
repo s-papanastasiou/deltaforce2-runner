@@ -518,10 +518,15 @@ void Launcher::tab_display(float y) {
     const float xr = kPad + w0 + 28;
     text(f_.label, "Renderer", xr, y, kText);
     c = -1;
-    segmented(xr, top, {"Hardware (Direct3D)", "Software"}, s_.hardware ? 0 : 1, 35, c);
-    if (c >= 0) s_.hardware = c == 0;
-    y = hint(top + 46, "Alt+Enter switches while playing. Renderer: the game's Settings > Driver, set at each "
-                       "start. --window --software");
+    const float w1 = segmented(xr, top, {"Software", "Hardware (Direct3D)"}, s_.hardware ? 1 : 0, 35, c);
+    if (c >= 0) s_.hardware = c == 1;
+    const float xt = xr + w1 + 28;
+    text(f_.label, "Textures", xt, y, s_.hardware ? kText : kMuted);
+    c = -1;
+    segmented(xt, top, {"Sharp", "Smooth"}, s_.smooth_textures ? 1 : 0, 37, c, s_.hardware ? -1 : -2);
+    if (c >= 0 && s_.hardware) s_.smooth_textures = c == 1;
+    y = hint(top + 46, "Alt+Enter switches. Hardware is drawn on the CPU, slower. Textures: Smooth filters them. "
+                       "--window --hardware --smooth-textures");
 
     // Window size and scaling side by side.
     y += 18;

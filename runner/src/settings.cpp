@@ -67,7 +67,8 @@ Settings load_settings() {
         else if (k == "mouse-sens") to_int(v, 10, 300, s.mouse_sens);
         else if (k == "fps") to_int(v, 62, 240, s.fps);
         else if (k == "intro") s.intro = v != "false";
-        else if (k == "renderer") s.hardware = v != "software";
+        else if (k == "renderer") s.hardware = v == "hardware";
+        else if (k == "textures") s.smooth_textures = v == "smooth";
     }
     return s;
 }
@@ -86,7 +87,8 @@ bool save_settings(const Settings& s) {
         << "fps = " << s.fps << "\n"
         << "mouse-sens = " << s.mouse_sens << "\n"
         << "intro = " << (s.intro ? "true" : "false") << "\n"
-        << "renderer = " << (s.hardware ? "hardware" : "software") << "\n";
+        << "renderer = " << (s.hardware ? "hardware" : "software") << "\n"
+        << "textures = " << (s.smooth_textures ? "smooth" : "sharp") << "\n";
     if (!out) {
         DF_LOG("cannot write %s", f.c_str());
         return false;
@@ -107,6 +109,7 @@ std::vector<std::string> settings_args(const Settings& s) {
     if (s.fps != d.fps) a.push_back("--fps " + std::to_string(s.fps));
     if (s.intro != d.intro) a.push_back(s.intro ? "--intro" : "--no-intro");
     if (s.hardware != d.hardware) a.push_back(s.hardware ? "--hardware" : "--software");
+    if (s.smooth_textures != d.smooth_textures) a.push_back(s.smooth_textures ? "--smooth-textures" : "--sharp-textures");
     return a;
 }
 
@@ -144,6 +147,10 @@ bool parse_setting(int argc, char** argv, int& i, Settings& s, std::string& erro
         s.hardware = true;
     } else if (a == "--software") {
         s.hardware = false;
+    } else if (a == "--smooth-textures") {
+        s.smooth_textures = true;
+    } else if (a == "--sharp-textures") {
+        s.smooth_textures = false;
     } else if (a == "--mouse-sens") {
         const char* v = value();
         if (!v || !to_int(v, 10, 300, s.mouse_sens)) error = "--mouse-sens needs a percentage (10-300)";
@@ -166,8 +173,10 @@ const char* settings_usage() {
            "                       needs a fast CPU)\n"
            "  --mouse-sens PCT     mouse look speed, percent of the pointer's movement (default 60)\n"
            "  --no-intro           skip the intro video (it needs the ffmpeg program)\n"
-           "  --software           the game's software renderer (default: its hardware one,\n"
-           "                       Direct3D, drawn by the runner); sets df2.cfg's video_type\n"
+           "  --hardware           the game's hardware renderer, Direct3D, drawn by the runner on\n"
+           "                       the CPU (default: its software one); sets df2.cfg's video_type\n"
+           "  --smooth-textures    hardware renderer: textures filtered (bilinear), as the game\n"
+           "                       asks (default: sharp, as in software)\n"
            "  --unpack-installer SETUP.exe DIR\n"
            "                       unpack the game from GOG's installer into DIR and quit\n";
 }
