@@ -46,8 +46,9 @@ Last updated 2026-12-13.
   picture within 5-8% of the unfiltered frame per channel at 800x600, 11%
   each at 1024x768: brightness, no tint).
 - **Frame rates above 62.5** (user request, 2026-12-12): DF1's experimental
-  `--fps N` (63-240; launcher Display tab, "120", no longer marked
-  experimental after the user's try on a screen;
+  `--fps N` (63-240; launcher Display tab, "120 (experimental)": the
+  label was dropped after the user's try on a screen, then put back with
+  a note that it needs a fast CPU, user, 2026-12-13;
   `game/frames.cpp`). Df2.exe has DF1's main loop shape (FUN_00468ab0:
   tick [s+0x24] per 16 ms, one draw [s+0x28], Sleep(0) when idle) and
   camera (FUN_00413dd0 -> 0xbf2b48, x y z and three angles, from the

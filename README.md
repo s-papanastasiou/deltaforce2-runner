@@ -73,10 +73,13 @@ modified):
 - The main menu's "Play on NovaWorld", "Multiplayer Options" and "Update
   Product" buttons are hidden (no multiplayer yet; their online services
   are long gone).
-- Frame rates above the game's 62.5: with `--fps 120` (launcher: Display,
-  Frame rate) frames are drawn between the game's ticks with the camera
-  interpolated, one tick (16 ms) behind. Objects still move at 62.5
-  steps a second.
+- Frame rates above the game's 62.5 (experimental): with `--fps 120`
+  (launcher: Display, Frame rate) frames are drawn between the game's
+  ticks with the camera interpolated, one tick (16 ms) behind. Objects
+  still move at 62.5 steps a second. It needs substantial processing
+  power: every extra frame is drawn by the emulated game on the CPU,
+  about twice the work of 62.5 frames a second, more with the Direct3D
+  renderer and at 1024x768.
 
 **Direct3D.** The game's Settings menu offers three drivers: Windowed,
 Full Screen (Software) and Full Screen (Hardware). Hardware loads the

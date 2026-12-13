@@ -565,11 +565,12 @@ void Launcher::tab_display(float y) {
     x2 = std::max(kPad + w + 28, x2);
     text(f_.label, "Frame rate", x2, y, kText);
     c = -1;
-    segmented(x2, row, {"62 (original)", s_.fps > 62 && s_.fps != 120 ? std::to_string(s_.fps) : "120"},
+    segmented(x2, row,
+              {"62 (original)", (s_.fps > 62 && s_.fps != 120 ? std::to_string(s_.fps) : "120") + " (experimental)"},
               s_.fps > 62 ? 1 : 0, 70, c);
     if (c >= 0) s_.fps = c == 1 ? (s_.fps > 62 ? s_.fps : 120) : 62;
-    hint(row + 46, s_.fps > 62 ? "Frames between the game's 62.5 ticks/s, the camera in between (16 ms behind). "
-                                 "Vsync on: one per refresh of the display. --vsync --fps"
+    hint(row + 46, s_.fps > 62 ? "Experimental, needs a fast CPU. Camera interpolated, 16 ms behind. Vsync on: "
+                                 "one per refresh. --vsync --fps"
                                  : "Vsync off is smoother here: the game paces itself. --vsync --fps");
 }
 
