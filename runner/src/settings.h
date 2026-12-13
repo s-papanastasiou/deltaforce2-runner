@@ -20,7 +20,8 @@ struct Settings {
     int mouse_sens = 60;         // --mouse-sens: mouse look, percent of the pointer's movement
     int fps = 62;                // --fps N: 62 = the game's own; 63-240 frames between its ticks, camera interpolated
     bool intro = true;           // --no-intro when false: the intro video (needs ffmpeg)
-    bool hardware = true;        // --software when false: the game's Direct3D renderer (Hw_d3d.dll), or its own
+    bool hardware = false;       // --hardware: the game's Direct3D renderer (Hw_d3d.dll) instead of its own
+    bool smooth_textures = false;  // --smooth-textures: Direct3D textures filtered as the game asks (bilinear)
 
     bool operator==(const Settings&) const = default;
 };
