@@ -11,6 +11,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef __linux__
+#include <sched.h>
+#endif
+
 #include "../log.h"
 
 namespace df::d3d {
@@ -388,7 +392,7 @@ private:
     Workers() {
         // Half the machine's threads, at most 7 helpers: the emulated CPU,
         // sound and the window have theirs.
-        const unsigned n = std::min(7u, std::thread::hardware_concurrency() / 2);
+        const unsigned n = std::min(7u, unsigned(usable_cpus()) / 2);
         for (unsigned i = 1; i < n + 1 && n > 0; ++i) threads_.emplace_back([this, i] { loop(int(i)); });
         DF_LOG("d3d: drawing large triangles on %zu threads", threads_.size() + 1);
     }
@@ -427,6 +431,17 @@ private:
 };
 
 }  // namespace
+
+int usable_cpus() {
+    static const int n = [] {
+#ifdef __linux__
+        cpu_set_t set;
+        if (sched_getaffinity(0, sizeof set, &set) == 0 && CPU_COUNT(&set) > 0) return CPU_COUNT(&set);
+#endif
+        return std::max(1, int(std::thread::hardware_concurrency()));
+    }();
+    return n;
+}
 
 void default_state(State& s, bool has_depth) {
     s = State{};

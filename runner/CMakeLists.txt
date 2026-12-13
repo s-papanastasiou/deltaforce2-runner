@@ -150,6 +150,7 @@ add_executable(df2-runner
   src/game/terrain.cpp
   src/game/texture.cpp
   src/game/present.cpp
+  src/game/depth_copy.cpp
   src/game/span.cpp
   src/game/mixer.cpp
   src/game/frames.cpp
