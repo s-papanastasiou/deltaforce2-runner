@@ -158,6 +158,7 @@ std::shared_ptr<Surface> make_surface(int w, int h, int bpp, uint32_t caps) {
 }
 
 void present_primary() {
+    d3d_finish();
     auto p = g_primary.lock();
     if (!p) return;
     video_set_mode(p->w, p->h);
@@ -525,6 +526,7 @@ uint32_t Surf_GetCaps(uint32_t self, uint32_t caps) {
 }
 
 uint32_t Surf_Lock(uint32_t self, uint32_t rect, uint32_t desc, uint32_t flags, uint32_t event) {
+    d3d_finish();  // queued Direct3D triangles first
     auto s = com_as<Surface>(self);
     if (!s) return no_surface("Lock");
     Rect r;
@@ -569,6 +571,7 @@ uint32_t Surf_GetAttachedSurface(uint32_t self, uint32_t caps, Out<uint32_t> out
 }
 
 uint32_t Surf_Flip(uint32_t self, uint32_t target, uint32_t flags) {
+    d3d_finish();
     auto s = com_as<Surface>(self);
     if (!s) return no_surface("Flip");
     // Rotate the pixel memory along the chain: the back buffer's picture
@@ -630,6 +633,7 @@ uint32_t Surf_SetClipper(uint32_t self, uint32_t clipper) { return DD_OK; }
 
 uint32_t Surf_Blt(uint32_t self, uint32_t dst_rect, uint32_t src_surf, uint32_t src_rect, uint32_t flags,
                   uint32_t fx) {
+    d3d_finish();
     auto d = com_as<Surface>(self);
     if (!d) return no_surface("Blt");
     Rect dr;
@@ -658,6 +662,7 @@ uint32_t Surf_Blt(uint32_t self, uint32_t dst_rect, uint32_t src_surf, uint32_t 
 }
 
 uint32_t Surf_BltFast(uint32_t self, uint32_t x, uint32_t y, uint32_t src_surf, uint32_t src_rect, uint32_t trans) {
+    d3d_finish();
     auto d = com_as<Surface>(self);
     auto s = com_as<Surface>(src_surf);
     if (!d || !s) return no_surface("BltFast");

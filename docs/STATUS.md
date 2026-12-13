@@ -126,6 +126,19 @@ Last updated 2026-12-13.
     threads in interleaved 8-row bands (the same picture: rows of one
     triangle do not overlap). Offline benchmark: full-screen blended
     bilinear layer 23.7 -> 4.1 ns a pixel.
+  - Fast state calls: SetRenderState and SetTextureStageState (vtable
+    slots 22 and 40) point to x86 stubs in guest memory that store into
+    the device's state arrays (also guest memory) and return; the rest
+    jump to the original thunk. Not with DF_TRACE (every call traced).
+  - Render thread: a draw call copies its vertices and state into a
+    command; one thread draws them in order. d3d_finish() before
+    anything touches pixels (Lock, Blt, BltFast, Flip, presenting,
+    freeing a surface, Clear, SetRenderTarget). Textures go as shared
+    buffers. The worker spins 10 us before sleeping. DF_D3D_SYNC=1 draws
+    in the call. Same pixels as in the call (gun identical; the sky's
+    stars and snow move). CPU over the 75 s walk: user 27.1 -> 30.4 s.
+  - `--fps 120` on the walk: 102 -> 113 (fast state calls) -> 122
+    frames/s (render thread); software 124.
   - Per frame: Flip, Clear2 (depth only), Lock the back buffer (the CPU
     copies its terrain and HUD frame in: 0x425380) and the depth buffer,
     BeginScene, ~500 DrawPrimitive (one triangle each) with ~16 state
@@ -134,9 +147,10 @@ Last updated 2026-12-13.
     after it (mission -> End Mission -> next: device and surfaces released
     and made again), 640x480 / 800x600 / 1024x768 chosen in the game's own
     Settings, `--fps 120`, death and third-person views. 62.5 frames/s at
-    800x600 (worst 62.1 on the walk); 1024x768 mean 55; `--fps 120` ~102
-    (software 124): the DLL's own emulated code is ~28% of the time, the
-    rasterizer on the main thread ~13% (DF_PROFILE).
+    800x600 (worst 62.1 on the walk); 1024x768 mean 55. Before the two
+    speed-ups below, at `--fps 120` (DF_PROFILE, by return address):
+    DrawPrimitive 13%, SetTextureStageState 11%, SetRenderState 6%,
+    the DLL's own code the rest of its 44%.
   - Compared with Wine (Xvfb 800x600x24, own prefix, xdotool): the gun and
     scene match. The opaque black message boxes ("End Mission?", "Game
     Over") are the game's at 32 bits per pixel: the same under Wine; at

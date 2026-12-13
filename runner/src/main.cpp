@@ -8,7 +8,8 @@
 // The options are in settings.h (--help lists them).
 // Environment: DF_GAME_DIR (as --game-dir), DF_TRACE=1 (log every call into
 // the Windows replacement), DF_COUNT=1 (count executed instructions),
-// DF_D3D=0 (no Direct3D: Hw_d3d.dll is not loaded); for scripted runs
+// DF_D3D=0 (no Direct3D: Hw_d3d.dll is not loaded), DF_D3D_SYNC=1 (Direct3D
+// triangles drawn in the call, not on their own thread); for scripted runs
 // (DF_INPUT, DF_SHOTS, DF_EXIT_AFTER) there is no launcher.
 #include <SDL3/SDL.h>
 

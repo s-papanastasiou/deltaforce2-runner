@@ -26,6 +26,10 @@ struct Palette : ComObject {
     PaletteEntry entries[256] = {};
 };
 
+// Waits until the Direct3D triangles queued so far are drawn (d3d.cpp):
+// before anything reads or writes a surface's pixels.
+void d3d_finish();
+
 struct Surface : ComObject {
     int w = 0, h = 0, bpp = 8, pitch = 0;
     uint32_t pixels = 0;  // guest address
@@ -49,9 +53,12 @@ struct Surface : ComObject {
     // Bumped on every possible write (Lock, Blt, BltFast): the Direct3D
     // texture cache converts the pixels again when it changes.
     uint32_t version = 0;
-    std::vector<uint32_t> argb;  // that cache: ARGB8888, w x h
+    // That cache: ARGB8888, w x h. Shared with queued draws (d3d.cpp), so
+    // it is made anew rather than overwritten while one still uses it.
+    std::shared_ptr<std::vector<uint32_t>> argb;
     uint32_t argb_version = ~0u;
     ~Surface() override {
+        d3d_finish();  // queued triangles may still draw into its memory
         // The reference AddAttachedSurface took, as Windows lets go of
         // attached surfaces with their parent.
         if (zbuffer) com_release(zbuffer->guest);

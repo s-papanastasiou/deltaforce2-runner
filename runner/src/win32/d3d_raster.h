@@ -14,6 +14,7 @@
 //   * texture stages (D3DTSS_COLOROP/ALPHAOP and their arguments), then
 //     specular, fog, alpha test, alpha blending, depth test and write.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 namespace df::d3d {
@@ -65,6 +66,11 @@ void default_state(State& s, bool has_depth);
 
 // One triangle. Returns false if it was culled or empty.
 bool triangle(const Target& t, const State& s, const Vertex& a, const Vertex& b, const Vertex& c);
+
+// Many at once with the same state (set up once): points, lines (pairs)
+// or triangles (threes).
+enum class Primitive { Points, Lines, Triangles };
+void draw(const Target& t, const State& s, Primitive type, const Vertex* v, size_t n);
 
 // A line (the end pixel left out) and a point.
 bool line(const Target& t, const State& s, const Vertex& a, const Vertex& b);

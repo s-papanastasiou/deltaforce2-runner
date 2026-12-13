@@ -453,7 +453,9 @@ void default_state(State& s, bool has_depth) {
     }
 }
 
-bool triangle(const Target& t, const State& s, const Vertex& a, const Vertex& b0, const Vertex& c0) {
+namespace {
+bool triangle_px(const Pixel& pixel, const Vertex& a, const Vertex& b0, const Vertex& c0) {
+    const State& s = pixel.s;
     // Positions in 1/16 pixel; far-off vertices are not drawn (no clipping:
     // the game asks for none).
     auto fix = [](float f) { return int64_t(std::llround(double(f) * 16.0)); };
@@ -515,8 +517,6 @@ bool triangle(const Target& t, const State& s, const Vertex& a, const Vertex& b0
         base[i] = float(va[i] + ddx[i] * (minx - fx0) + ddy[i] * (miny - fy0));
     }
 
-    const Pixel pixel(t, s);
-
     // Rows y0..y1, each only over the span inside all three edges: E(x) =
     // E(minx) + A * (x - minx) >= 0 bounds x from one side for each edge.
     auto rows = [&](int y0, int y1) {
@@ -561,7 +561,8 @@ bool triangle(const Target& t, const State& s, const Vertex& a, const Vertex& b0
 // A line from a to b, the last pixel left out (as Direct3D: a strip's
 // lines do not draw their shared pixels twice): one pixel per step along
 // the major axis.
-bool line(const Target& t, const State& s, const Vertex& a, const Vertex& b) {
+bool line_px(const Pixel& pixel, const Vertex& a, const Vertex& b) {
+    const State& s = pixel.s;
     for (const Vertex* v : {&a, &b})
         if (!(std::fabs(v->x) < 1e6f && std::fabs(v->y) < 1e6f)) return false;
     const bool persp = s.rs[RS_TEXTUREPERSPECTIVE] != 0;
@@ -570,7 +571,6 @@ bool line(const Target& t, const State& s, const Vertex& a, const Vertex& b) {
     const float dx = b.x - a.x, dy = b.y - a.y;
     const int n = int(std::lround(std::max(std::fabs(dx), std::fabs(dy))));
     if (n == 0) return false;
-    const Pixel pixel(t, s);
     for (int i = 0; i < kAttrs; ++i) at[i] = va[i], step[i] = (vb[i] - va[i]) / float(n);
     for (int k = 0; k < n; ++k) {
         const int x = int(std::floor(a.x + dx * float(k) / float(n) + 0.5f));
@@ -581,14 +581,38 @@ bool line(const Target& t, const State& s, const Vertex& a, const Vertex& b) {
     return true;
 }
 
-bool point(const Target& t, const State& s, const Vertex& a) {
+bool point_px(const Pixel& pixel, const Vertex& a) {
+    const State& s = pixel.s;
     if (!(std::fabs(a.x) < 1e6f && std::fabs(a.y) < 1e6f)) return false;
     const int x = int(std::floor(a.x + 0.5f)), y = int(std::floor(a.y + 0.5f));
     if (x < s.clip_l || x >= s.clip_r || y < s.clip_t || y >= s.clip_b) return false;
     float at[kAttrs];
     attrs_of(a, s.rs[RS_TEXTUREPERSPECTIVE] != 0, at);
-    Pixel(t, s)(x, y, at);
+    pixel(x, y, at);
     return true;
+}
+
+}  // namespace
+
+bool triangle(const Target& t, const State& s, const Vertex& a, const Vertex& b, const Vertex& c) {
+    return triangle_px(Pixel(t, s), a, b, c);
+}
+bool line(const Target& t, const State& s, const Vertex& a, const Vertex& b) { return line_px(Pixel(t, s), a, b); }
+bool point(const Target& t, const State& s, const Vertex& a) { return point_px(Pixel(t, s), a); }
+
+void draw(const Target& t, const State& s, Primitive type, const Vertex* v, size_t n) {
+    const Pixel pixel(t, s);
+    switch (type) {
+    case Primitive::Points:
+        for (size_t i = 0; i < n; ++i) point_px(pixel, v[i]);
+        break;
+    case Primitive::Lines:
+        for (size_t i = 0; i + 1 < n; i += 2) line_px(pixel, v[i], v[i + 1]);
+        break;
+    case Primitive::Triangles:
+        for (size_t i = 0; i + 2 < n; i += 3) triangle_px(pixel, v[i], v[i + 1], v[i + 2]);
+        break;
+    }
 }
 
 void clear(const Target& t, int l, int top, int r, int b, bool color, uint32_t argb, bool depth, float z) {
