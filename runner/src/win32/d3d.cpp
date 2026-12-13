@@ -127,7 +127,9 @@ FastState& fast_state() {
     static FastState f = [] {
         FastState f;
         if (std::getenv("DF_TRACE")) return f;
-        const uint32_t code = scratch_alloc(sizeof kStateStubs, 16);
+        // A page of its own: a write to a page of code (the arrays below
+        // are written at each call) makes Unicorn retranslate it.
+        const uint32_t code = scratch_alloc(4096, 4096);
         f.dev = scratch_alloc(4);
         f.rs = scratch_alloc(4 * d3d::kRenderStates);
         f.tss = scratch_alloc(4 * d3d::kStages * d3d::kStageStates);
@@ -782,6 +784,7 @@ private:
     Renderer() {
         const char* e = std::getenv("DF_D3D_SYNC");
         async_ = !(e && *e && *e != '0');
+        spin_us_ = d3d::usable_cpus() > 4 ? 10 : 0;
         if (async_) thread_ = std::thread([this] { loop(); });
     }
     ~Renderer() {
@@ -802,9 +805,11 @@ private:
                 if (queue_.empty()) {
                     // The next draw is usually a few microseconds away:
                     // look again for 10 us before sleeping (waking the
-                    // thread costs more).
+                    // thread costs more: uncapped 157 frames/s against
+                    // 142 without, 16 CPUs). Not with 4 CPUs or fewer:
+                    // there it saved no time, only took ~5% more CPU.
                     lock.unlock();
-                    const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(10);
+                    const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(spin_us_);
                     while (pending_.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < until)
 #if defined(__x86_64__) || defined(__i386__)
                         __builtin_ia32_pause();
@@ -830,6 +835,7 @@ private:
     }
 
     bool async_ = false;
+    int spin_us_ = 10;
     std::mutex m_;
     std::condition_variable work_, idle_;
     std::deque<std::unique_ptr<DrawCmd>> queue_;

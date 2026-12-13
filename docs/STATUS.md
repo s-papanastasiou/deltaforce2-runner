@@ -143,18 +143,27 @@ Last updated 2026-12-13.
     slots 22 and 40) point to x86 stubs in guest memory that store into
     the device's state arrays (also guest memory) and return; the rest
     jump to the original thunk. Not with DF_TRACE (every call traced).
+    The stubs have a guest page of their own: next to the arrays they
+    write, every call made Unicorn throw away and retranslate them.
   - Render thread: a draw call copies its vertices and state into a
     command; one thread draws them in order. d3d_finish() before
     anything touches pixels (Lock, Blt, BltFast, Flip, presenting,
     freeing a surface, Clear, SetRenderTarget). Textures go as shared
-    buffers. The worker spins 10 us before sleeping. DF_D3D_SYNC=1 draws
+    buffers. The worker spins 10 us before sleeping (none with 4 CPUs
+    or fewer; the CPUs counted are those the process may use). DF_D3D_SYNC=1 draws
     in the call. Same pixels as in the call (gun identical; the sky's
     stars and snow move). CPU over the 75 s walk: user 27.1 -> 30.4 s.
   - `--fps 120` on the walk: 102 -> 113 (fast state calls) -> 122
     frames/s (render thread); software 124.
+  - Uncapped (`--fps 240`, the walk, 3 runs each, 2026-12-13): 138.0 ->
+    157.8 frames/s with the stubs' own page and the depth copy native
+    (FUN_00425320, game/depth_copy.cpp: 8% of the emulated time in this
+    mode; DF_VERIFY identical). Same pixels. Tried and dropped: the DLL's
+    state helpers (0x10008f00, ~75,000 calls a second) natively: one
+    crossing costs as much as its three emulated calls.
   - Per frame: Flip, Clear2 (depth only), Lock the back buffer (the CPU
-    copies its terrain and HUD frame in: 0x425380) and the depth buffer,
-    BeginScene, ~500 DrawPrimitive (one triangle each) with ~16 state
+    copies its terrain and HUD frame in) and the depth buffer (its depths
+    in: FUN_00425320, native), BeginScene, ~500 DrawPrimitive (one triangle each) with ~16 state
     calls apiece, EndScene.
   - Checked (headless): first quick mission, Front Runner and a third
     after it (mission -> End Mission -> next: device and surfaces released

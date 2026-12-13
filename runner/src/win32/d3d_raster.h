@@ -76,6 +76,10 @@ void draw(const Target& t, const State& s, Primitive type, const Vertex* v, size
 bool line(const Target& t, const State& s, const Vertex& a, const Vertex& b);
 bool point(const Target& t, const State& s, const Vertex& a);
 
+// The CPUs this process may run on (its affinity: a container or taskset
+// may allow fewer than the machine has).
+int usable_cpus();
+
 // Fill a rectangle of the colour (XRGB) and/or depth buffer (0..1).
 void clear(const Target& t, int l, int top, int r, int b, bool color, uint32_t argb, bool depth, float z);
 
