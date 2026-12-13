@@ -36,7 +36,8 @@ the game's own DLLs: netsock 25, Netcomm 26, iBrowse 16.
 
 Window, two periodic timers (50 ms `0x4784c0`, 100 ms `0x47bed0`),
 `gethostbyname(nw2.novaworld.net)`, DirectSound (primary 22 kHz 16-bit
-stereo), `LoadLibraryA(HW_D3D.DLL)` (refused: software renderer),
+stereo), `LoadLibraryA(HW_D3D.DLL)` (loaded: it asks the DLL what it can
+do, for the Settings menu's Driver choice),
 `binkplay.exe DF2INTRO.BIK /r/D208/U1/C` through `CreateProcessA` (the
 runner plays it with ffmpeg: STATUS), DirectDraw 640x480 (asks 24-bit, then 32-bit), then the
 soldier screen.

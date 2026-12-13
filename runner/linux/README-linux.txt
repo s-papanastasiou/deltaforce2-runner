@@ -63,6 +63,15 @@ Options
 --launcher             show the launcher (the default without options)
 --version              print the version
 
+Direct3D
+--------
+The game's Settings menu (Driver) offers Full Screen (Software) and Full
+Screen (Hardware). Hardware uses the game's own Direct3D renderer: the
+objects, people and the gun are drawn filtered and blended. The runner
+draws them itself, without the graphics card; 640x480, 800x600 and
+1024x768. At 32 bits per pixel the game's message boxes are opaque, as
+under Windows or Wine at that depth.
+
 Changes to the game
 -------------------
 - 1024x768 can be chosen in the options menu and with V in a mission.

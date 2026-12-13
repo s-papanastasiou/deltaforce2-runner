@@ -1,6 +1,6 @@
 # Project status and how to pick it up
 
-Last updated 2026-12-12.
+Last updated 2026-12-13.
 
 ## Where things stand
 
@@ -92,6 +92,59 @@ Last updated 2026-12-12.
   8x8 debug font scaled to the window (2x at 1080 rows), drawn after the
   CRT filter; frames shown per half second, --fps's extra frames
   included; not in DF_SHOTS. Tried on a screen by the user: works.
+- **Direct3D renderer** (user request, 2026-12-13): the game's Settings
+  Driver "Full Screen (Hardware)" (df2.cfg `video_type = 2`; 1 software,
+  0 windowed) loads `Hw_d3d.dll`, its DirectX 6 renderer. On by default:
+  `DF_D3D=0` leaves the DLL unloaded (the game then offers no hardware).
+  - Loading: `pe_load_at` (relocations, exports) at 0xE20000 (Df2.exe
+    ends at 0xE13000; the DLL's preferred 0x10000000 is in the heap),
+    DllMain run; GetProcAddress for its exports; GetModuleHandleA(DDRAW)
+    answered (the DLL bails out without it).
+  - DirectDraw: IDirectDraw4 / IDirectDrawSurface4 on the same objects
+    (124-byte DDSURFACEDESC2 when the caller's dwSize says so), stored
+    pixel formats (textures 1555 and 4444, depth 24-in-32),
+    AddAttachedSurface (depth buffer), GetDDInterface,
+    GetDeviceIdentifier, DirectDrawEnumerateA/ExA, GetForegroundWindow,
+    SetRect. IDirectDraw4 reports 16 MB of video memory (8 MB for the
+    rest): the DLL offers a mode only if three screens of it fit, so 8 MB
+    stopped it at 800x600 (0x100018c0).
+  - `win32/d3d.cpp`: IDirect3D3 (EnumDevices RGB then HAL as Wine,
+    FindDevice, EnumZBufferFormats, CreateDevice, CreateViewport),
+    IDirect3DDevice3 (render and texture stage states, SetTexture,
+    DrawPrimitive / DrawIndexedPrimitive of pre-transformed vertices:
+    points, lines, triangle lists, strips, fans), IDirect3DViewport3
+    (Clear2 in render-target coordinates), IDirect3DTexture2. Textures:
+    the surface converted to ARGB8888 when its `version` (bumped by Lock,
+    Blt, BltFast) changed.
+  - `win32/d3d_raster.cpp`: Direct3D 6 rules (pixel centres at whole
+    coordinates, top-left fill, 1/16-pixel positions), perspective-correct
+    colour and texture coordinates, depth test/write against the game's
+    depth buffer (the CPU writes the terrain's depths before BeginScene),
+    point/bilinear, wrap/mirror/clamp, texture stages, specular, vertex
+    fog, alpha test, blending. Spans per row from the edge equations;
+    triangles with a bounding box of 8192 pixels or more go to up to 8
+    threads in interleaved 8-row bands (the same picture: rows of one
+    triangle do not overlap). Offline benchmark: full-screen blended
+    bilinear layer 23.7 -> 4.1 ns a pixel.
+  - Per frame: Flip, Clear2 (depth only), Lock the back buffer (the CPU
+    copies its terrain and HUD frame in: 0x425380) and the depth buffer,
+    BeginScene, ~500 DrawPrimitive (one triangle each) with ~16 state
+    calls apiece, EndScene.
+  - Checked (headless): first quick mission, Front Runner and a third
+    after it (mission -> End Mission -> next: device and surfaces released
+    and made again), 640x480 / 800x600 / 1024x768 chosen in the game's own
+    Settings, `--fps 120`, death and third-person views. 62.5 frames/s at
+    800x600 (worst 62.1 on the walk); 1024x768 mean 55; `--fps 120` ~102
+    (software 124): the DLL's own emulated code is ~28% of the time, the
+    rasterizer on the main thread ~13% (DF_PROFILE).
+  - Compared with Wine (Xvfb 800x600x24, own prefix, xdotool): the gun and
+    scene match. The opaque black message boxes ("End Mission?", "Game
+    Over") are the game's at 32 bits per pixel: the same under Wine; at
+    16 bits (DF_DEPTHS=16) they are see-through as in software. The DLL
+    takes the desktop's depth (GetDisplayMode before any mode is set).
+  - The frame where the player dies has a red full-screen tint, a large
+    blended layer (seen once at 1024x768 and once at 800x600; not
+    compared with Wine or software at that exact frame).
 - Launcher: Delta Force 2 / 1999, saves in drive-c/DF2, "Intro video"
   (Play / Skip, says whether ffmpeg is there).
 - Not done: Ghidra annotations; docs/NOTES.md is thinner than DF1's.

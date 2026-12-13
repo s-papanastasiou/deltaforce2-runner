@@ -14,7 +14,8 @@ Started this way, the runner opens a launcher: it shows where the game is and th
 - An optional CRT filter: DOSBox Staging's VGA monitor shaders, for the look of a late-1990s PC monitor. It needs Vulkan graphics drivers.
 - 1024x768 can be chosen in the game's Settings menu and with V in a mission; the main menu's dead online buttons (NovaWorld, Multiplayer Options, Update Product) are hidden.
 - Frame rates above 62.5 (`--fps`, launcher: 120), the camera interpolated between the game's ticks.
+- The game's Direct3D renderer: choose Full Screen (Hardware) as the Driver in the game's Settings. Objects, people and the gun are then drawn filtered and blended, by the runner itself, at 640x480, 800x600 or 1024x768.
 
-Not yet: multiplayer, the game's Direct3D driver (the software renderer is used). Not tried: joysticks.
+Not yet: multiplayer. Not tried: joysticks.
 
 `SHA256SUMS-*.txt` holds the package's checksum. Licence: GPL-2.0-or-later; the package contains Unicorn (GPL-2.0, with the runner's speed patch, included), SDL3 (zlib), the Inter font (SIL Open Font License 1.1), DOSBox Staging's CRT shaders (MIT) and the LZMA SDK's decoder (public domain).

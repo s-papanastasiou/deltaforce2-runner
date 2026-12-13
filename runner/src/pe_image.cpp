@@ -28,7 +28,9 @@ std::string upper(std::string s) {
 
 }  // namespace
 
-bool pe_load(const std::string& path, PeImage& out) {
+bool pe_load(const std::string& path, PeImage& out) { return pe_load_at(path, out, 0); }
+
+bool pe_load_at(const std::string& path, PeImage& out, uint32_t load_base) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         DF_LOG("cannot open %s", path.c_str());
@@ -57,9 +59,13 @@ bool pe_load(const std::string& path, PeImage& out) {
     rd(f, opt + 56, out.image_size);
     rd(f, opt + 60, size_of_headers);
     rd(f, opt + 72, out.stack_reserve);
+    uint32_t export_rva = 0;
+    rd(f, opt + 96, export_rva);
     rd(f, opt + 96 + 8 * 1, import_rva);
     rd(f, opt + 96 + 8 * 5, reloc_rva);
     rd(f, opt + 96 + 8 * 5 + 4, reloc_size);
+    const uint32_t preferred = out.image_base;
+    if (load_base) out.image_base = load_base;
     out.entry = out.image_base + entry_rva;
 
     if (!guest_valid(out.image_base, out.image_size) || out.image_base < mem::kStackTop ||
@@ -142,6 +148,23 @@ bool pe_load(const std::string& path, PeImage& out) {
             if (e >> 12 == 3) out.relocations.push_back(out.image_base + page + (e & 0xFFF));
         }
         off += size;
+    }
+
+    if (out.image_base != preferred) {
+        const uint32_t delta = out.image_base - preferred;
+        for (uint32_t a : out.relocations) guest_write<uint32_t>(a, guest_read<uint32_t>(a) + delta);
+    }
+    // Exports by name.
+    if (export_rva && in_image(export_rva, 40)) {
+        const uint32_t b = out.image_base, e = b + export_rva;
+        const uint32_t n = guest_read<uint32_t>(e + 24), funcs = guest_read<uint32_t>(e + 28),
+                       names = guest_read<uint32_t>(e + 32), ords = guest_read<uint32_t>(e + 36);
+        for (uint32_t i = 0; i < n && in_image(names + 4 * i, 4) && in_image(ords + 2 * i, 2); ++i) {
+            const uint16_t o = guest_read<uint16_t>(b + ords + 2 * i);
+            if (!in_image(funcs + 4 * o, 4)) continue;
+            out.exports[guest_string(b + guest_read<uint32_t>(b + names + 4 * i), 256)] =
+                b + guest_read<uint32_t>(b + funcs + 4 * o);
+        }
     }
 
     DF_LOG("loaded %s: base %08x size %x entry %08x, %zu sections, %zu imports, %zu relocations",

@@ -14,6 +14,15 @@ uint32_t CharUpperBuffA(uint32_t s, uint32_t n) {
     return n;
 }
 
+// RECT left, top, right, bottom.
+uint32_t SetRect(uint32_t r, int32_t l, int32_t t, int32_t rt, int32_t b) {
+    if (!r) return 0;
+    guest_write<int32_t>(r, l), guest_write<int32_t>(r + 4, t), guest_write<int32_t>(r + 8, rt),
+        guest_write<int32_t>(r + 12, b);
+    return 1;
+}
+
 DF_API("USER32.DLL", CharUpperBuffA);
+DF_API("USER32.DLL", SetRect);
 
 }  // namespace df::win32

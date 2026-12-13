@@ -554,6 +554,7 @@ uint32_t IsIconic(uint32_t) { return 0; }
 uint32_t GetDesktopWindow() { return 0x10000; }
 uint32_t GetActiveWindow() { return g_focus; }
 uint32_t GetFocus() { return g_focus; }
+uint32_t GetForegroundWindow() { return main_hwnd(); }
 uint32_t SetFocus(uint32_t hwnd) {
     uint32_t old = g_focus;
     g_focus = hwnd;
@@ -780,6 +781,7 @@ DF_API("USER32.DLL", IsIconic);
 DF_API("USER32.DLL", GetDesktopWindow);
 DF_API("USER32.DLL", GetActiveWindow);
 DF_API("USER32.DLL", GetFocus);
+DF_API("USER32.DLL", GetForegroundWindow);
 DF_API("USER32.DLL", SetFocus);
 DF_API("USER32.DLL", SetCapture);
 DF_API("USER32.DLL", ReleaseCapture);

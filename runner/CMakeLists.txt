@@ -103,6 +103,8 @@ add_library(df_win32 OBJECT
   src/win32/async.cpp
   src/win32/com.cpp
   src/win32/ddraw.cpp
+  src/win32/d3d.cpp
+  src/win32/d3d_raster.cpp
   src/win32/wsock32.cpp
   src/win32/gamedlls.cpp
   src/win32/dsound.cpp
