@@ -102,7 +102,7 @@ Last updated 2026-12-13.
     answered (the DLL bails out without it).
   - DirectDraw: IDirectDraw4 / IDirectDrawSurface4 on the same objects
     (124-byte DDSURFACEDESC2 when the caller's dwSize says so), stored
-    pixel formats (textures 1555 and 4444, depth 24-in-32),
+    pixel formats (textures 1555 and 4444, depth 24-in-32 at the top),
     AddAttachedSurface (depth buffer), GetDDInterface,
     GetDeviceIdentifier, DirectDrawEnumerateA/ExA, GetForegroundWindow,
     SetRect. IDirectDraw4 reports 16 MB of video memory (8 MB for the
@@ -119,7 +119,11 @@ Last updated 2026-12-13.
   - `win32/d3d_raster.cpp`: Direct3D 6 rules (pixel centres at whole
     coordinates, top-left fill, 1/16-pixel positions), perspective-correct
     colour and texture coordinates, depth test/write against the game's
-    depth buffer (the CPU writes the terrain's depths before BeginScene),
+    depth buffer (the CPU writes the terrain's depths before BeginScene:
+    Df2.exe's own 32-bit depths, about z * 2^32, copied as they are at
+    0x464120; so the 24 depth bits are the word's top 24, mask
+    0xFFFFFF00, as on the cards of the day. Wine's 0x00FFFFFF read them
+    wrong: objects showed through the hills in front of them),
     point/bilinear, wrap/mirror/clamp, texture stages, specular, vertex
     fog, alpha test, blending. Spans per row from the edge equations;
     triangles with a bounding box of 8192 pixels or more go to up to 8

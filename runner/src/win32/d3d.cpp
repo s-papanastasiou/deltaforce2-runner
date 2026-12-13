@@ -318,10 +318,16 @@ uint32_t D3D3_FindDevice(uint32_t self, uint32_t search, uint32_t result) {
 }
 
 // Depth buffer formats (DDPIXELFORMAT, DDPF_ZBUFFER: bits at +12, depth mask
-// at +20): 16, 24 in 32, 32 bits.
+// at +20): 16, 24 in 32 (the top 24), 32 bits.
 uint32_t D3D3_EnumZBufferFormats(uint32_t self, uint32_t device, uint32_t callback, uint32_t context) {
     static const uint32_t pf = scratch_alloc(32);
-    static const uint32_t kFormats[][2] = {{16, 0xFFFF}, {32, 0xFFFFFF}, {32, 0xFFFFFFFF}};
+    // 24 bits in 32 as the cards of the day kept them, at the top
+    // (0xFFFFFF00; Wine says 0x00FFFFFF): the DLL takes the first 32-bit
+    // format, and Df2.exe copies its own terrain depths into that buffer
+    // each frame (0x464120, a plain 32-bit copy) on that scale, about z *
+    // 2^32. Read as the low 24 bits, the terrain stopped hiding objects
+    // behind it (the SCUD launchers of the first quick mission).
+    static const uint32_t kFormats[][2] = {{16, 0xFFFF}, {32, 0xFFFFFF00}, {32, 0xFFFFFFFF}};
     for (auto& f : kFormats) {
         std::memset(guest_ptr(pf), 0, 32);
         guest_write<uint32_t>(pf, 32);
@@ -477,6 +483,7 @@ d3d::Target target_of(const Device3& d) {
     if (const auto& z = s.zbuffer; z && z->w >= s.w && z->h >= s.h) {
         t.depth = guest_ptr(z->pixels), t.depth_pitch = z->pitch, t.depth_bpp = z->bpp;
         t.zbits = z->pf_g ? std::popcount(z->pf_g) : z->bpp;
+        t.zshift = z->pf_g ? std::countr_zero(z->pf_g) : 0;
     }
     return t;
 }

@@ -269,6 +269,7 @@ void write_depth(const Target& t, int x, int y, uint32_t z) {
         const uint16_t v = uint16_t(z);
         std::memcpy(row + 2 * x, &v, 2);
     } else {
+        z <<= t.zshift;
         std::memcpy(row + 4 * x, &z, 4);
     }
 }
@@ -299,11 +300,11 @@ struct Pixel {
     const State& s;
     Stages stages;
     bool ztest, zwrite, atest, blending, specular, fog, need_spec;
-    uint32_t zfunc, aref, afunc, zmask;
+    uint32_t zfunc, aref, afunc, zmask, zshift;
     double zscale;
     Color fogc;
     Pixel(const Target& t_, const State& s_) : t(t_), s(s_), stages(s_) {
-        zmask = zmax(t), zscale = double(zmask);
+        zmask = zmax(t), zscale = double(zmask), zshift = t.depth_bpp == 16 ? 0 : uint32_t(t.zshift);
         ztest = t.depth && s.rs[RS_ZENABLE] != 0, zwrite = t.depth && s.rs[RS_ZWRITEENABLE] != 0;
         zfunc = s.rs[RS_ZFUNC];
         atest = s.rs[RS_ALPHATESTENABLE] != 0, blending = s.rs[RS_ALPHABLENDENABLE] != 0;
@@ -329,7 +330,7 @@ struct Pixel {
         }
         uint32_t v;
         std::memcpy(&v, p + 4 * x, 4);
-        return v & zmask;
+        return (v >> zshift) & zmask;
     }
     // The pixel at x, y with interpolated attributes `at`.
     inline void operator()(int x, int y, const float* at) const {

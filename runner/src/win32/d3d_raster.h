@@ -44,13 +44,13 @@ struct Texture {
     int w = 0, h = 0;
 };
 
-// Where the triangles go: XRGB8888 or RGB565 colour, a 32-bit (the low
-// `zbits` used) or 16-bit depth buffer, or none.
+// Where the triangles go: XRGB8888 or RGB565 colour, a 32-bit (`zbits`
+// from bit `zshift` up used) or 16-bit depth buffer, or none.
 struct Target {
     uint8_t* color = nullptr;
     int pitch = 0, w = 0, h = 0, bpp = 32;
     uint8_t* depth = nullptr;
-    int depth_pitch = 0, depth_bpp = 32, zbits = 24;
+    int depth_pitch = 0, depth_bpp = 32, zbits = 24, zshift = 0;
 };
 
 struct State {
