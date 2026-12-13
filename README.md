@@ -93,6 +93,12 @@ per pixel, the game draws its message boxes ("End Mission?") opaque
 instead of see-through; it does the same under Wine. Compared with Wine
 (December 2026): the same picture.
 
+> **Note:** "Hardware" is the game's name for this mode. Here nothing is
+> accelerated on the graphics card: the runner draws the Direct3D
+> triangles in software, on the CPU. It still makes the game's 3D look
+> better than its own software renderer: textures are
+> perspective-corrected and smoothly filtered, and objects are blended.
+
 **Compared with Wine** (Wine 11.23 Staging, December 2026, so far): after the same
 steps the game writes the same save file byte for byte; the single pixels
 that flicker on the gun while turning, the daylight night-vision ellipse
